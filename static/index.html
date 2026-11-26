@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bridge | Investor & Startup Matching</title>
+  <style>
+    :root { --navy:#10233f; --blue:#2f67d8; --cyan:#67d4c6; --ink:#182235; --muted:#667085; --bg:#f4f7fb; }
+    * { box-sizing:border-box; } body { margin:0; font-family:Inter,Segoe UI,Arial,sans-serif; background:var(--bg); color:var(--ink); }
+    header { background:var(--navy); color:white; padding:18px 5%; display:flex; justify-content:space-between; align-items:center; }
+    header h1 { margin:0; font-size:21px; } header span { color:#b8c6dd; font-size:13px; }
+    main { max-width:1120px; margin:28px auto; padding:0 20px 40px; }
+    .hero { background:linear-gradient(135deg,#173762,#237da2); color:white; border-radius:18px; padding:28px; margin-bottom:20px; }
+    .hero h2 { margin:0 0 8px; } .hero p { margin:0; color:#dbeafe; }
+    .tabs { display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; }
+    .tab { border:0; border-radius:10px; padding:10px 14px; background:white; cursor:pointer; font-weight:700; color:#4b5565; }
+    .tab.active { background:var(--blue); color:white; }
+    .panel { display:none; background:white; border-radius:16px; padding:22px; box-shadow:0 8px 28px rgba(16,35,63,.08); }
+    .panel.active { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+    form { display:grid; gap:12px; } label { font-size:13px; font-weight:700; color:#344054; }
+    input,textarea,select { width:100%; border:1px solid #d0d5dd; border-radius:9px; padding:11px 12px; margin-top:5px; font:inherit; }
+    textarea { min-height:82px; resize:vertical; } button.primary { border:0; border-radius:9px; background:var(--blue); color:white; padding:12px 16px; font-weight:800; cursor:pointer; }
+    .result { background:#f8fafc; border:1px solid #e7edf5; border-radius:12px; padding:16px; min-height:220px; }
+    .score { font-size:38px; font-weight:900; color:var(--blue); } .muted { color:var(--muted); }
+    .cards { display:grid; gap:10px; } .card { border-left:4px solid var(--cyan); background:white; padding:12px; border-radius:8px; box-shadow:0 2px 8px rgba(16,35,63,.06); }
+    .chat { grid-column:1/-1; } .messages { height:230px; overflow:auto; border:1px solid #e4e7ec; border-radius:10px; padding:12px; background:#fafbfc; }
+    .message { margin:7px 0; } .message b { color:var(--blue); }
+    #chatForm { grid-template-columns:150px 1fr auto; align-items:end; } #chatForm button { height:43px; }
+    .auth-screen { position:fixed; inset:0; z-index:20; background:linear-gradient(135deg,#10233f,#237da2); display:flex; align-items:center; justify-content:center; padding:20px; }
+    .auth-card { width:min(460px,100%); background:white; border-radius:18px; padding:26px; box-shadow:0 20px 60px rgba(0,0,0,.25); }
+    .auth-card h2 { margin:0 0 5px; } .auth-card .subtitle { color:var(--muted); margin:0 0 18px; }
+    .auth-tabs { display:grid; grid-template-columns:1fr 1fr; margin-bottom:16px; } .auth-tabs button { border:0; background:#edf2f7; padding:10px; cursor:pointer; } .auth-tabs button:first-child { border-radius:8px 0 0 8px; } .auth-tabs button:last-child { border-radius:0 8px 8px 0; }
+    .auth-tabs button.active { background:var(--blue); color:white; }
+    .auth-card form { display:grid; gap:11px; } .auth-card .role { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .auth-card .role label { border:1px solid #d0d5dd; border-radius:9px; padding:10px; cursor:pointer; }
+    .auth-card .role input { width:auto; margin-right:6px; } .auth-error { color:#b42318; min-height:18px; font-size:13px; }
+    #headerUser { display:flex; align-items:center; gap:10px; } #logoutBtn { border:1px solid rgba(255,255,255,.4); background:transparent; color:white; border-radius:8px; padding:7px 10px; cursor:pointer; }
+    .profile-screen { position:fixed; inset:0; z-index:15; background:rgba(16,35,63,.92); display:none; align-items:center; justify-content:center; padding:20px; }
+    .profile-card { width:min(520px,100%); background:white; border-radius:18px; padding:26px; } .profile-card h2 { margin-top:0; }    @media(max-width:760px) { .panel.active { grid-template-columns:1fr; } #chatForm { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+<header><h1>BRIDGE</h1><span id="headerTitle">Investor & Business Matching Platform</span><div id="headerUser" style="display:none"><span id="userLabel"></span><button id="editProfileBtn" style="border:1px solid rgba(255,255,255,.4);background:transparent;color:white;border-radius:8px;padding:7px 10px;cursor:pointer">Profile</button><button id="logoutBtn">Logout</button></div></header>
+<div id="authScreen" class="auth-screen">
+  <div class="auth-card">
+    <h2>Welcome to Bridge</h2><p class="subtitle">Sign in or create an account for your role.</p>
+    <div class="auth-tabs"><button id="loginTab" class="active" type="button">Login</button><button id="registerTab" type="button">Register</button></div>
+    <form id="authForm">
+      <label id="nameField" style="display:none">Full name<input name="name" minlength="2"></label>
+      <label>Email<input name="email" type="email" required></label>
+      <label>Password<input name="password" type="password" minlength="6" required></label>
+      <div id="roleField" style="display:none"><label>Account type</label><div class="role"><label><input type="radio" name="role" value="business" checked>Business</label><label><input type="radio" name="role" value="investor">Investor</label></div><label>Organization<input name="organization"></label></div>
+      <div id="authError" class="auth-error"></div>
+      <button class="primary" type="submit">Login</button>
+    </form>
+  </div>
+</div>
+<div id="profileScreen" class="profile-screen">
+  <div class="profile-card">
+    <h2 id="profileTitle">Complete your profile</h2><p id="profileDescription" class="muted"></p>
+    <form id="profileForm">
+      <label>Interested sector<select name="sector" required><option>FinTech</option><option>HealthTech</option><option>EdTech</option><option>AgriTech</option><option>SaaS</option><option>E-commerce</option><option>AI/ML</option></select></label>
+      <label id="fundingLabel">Amount willing to invest (USD)<input name="funding_amount" type="number" min="1" required></label>
+      <label id="ideaField" style="display:none">Business idea<textarea name="business_idea" minlength="3"></textarea></label>
+      <label id="interestField" style="display:none">Investment interests<textarea name="investment_interest" minlength="3"></textarea></label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label>Team size<input name="team_size" type="number" min="1" value="1"></label><label id="foundedYearField">Founded year<input name="founded_year" type="number" min="1900" max="2100" value="2026"></label></div>
+      <div id="profileError" class="auth-error"></div><button class="primary" type="submit">Save profile</button>
+    </form>
+  </div>
+</div>
+<main id="app" style="display:none">
+  <section class="hero"><h2>Make funding decisions with data</h2><p>Predict startup potential, match compatible investors, verify documents, and communicate securely.</p></section>
+  <div class="tabs"><button class="tab active" data-panel="predict">Success Prediction</button><button class="tab" data-panel="match">Investor Matching</button><button class="tab" data-panel="verify">Trust Verification</button><button class="tab" data-panel="chat">Deal Room</button></div>
+
+  <section id="predict" class="panel active">
+    <form id="predictForm">
+      <label>Problem statement<textarea name="problem_statement" required>Small businesses need affordable access to digital inventory tools.</textarea></label>
+      <label>Solution<textarea name="solution" required>An AI platform that predicts demand and automates stock planning.</textarea></label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <label>Sector<select name="sector"><option>FinTech</option><option>HealthTech</option><option>EdTech</option><option>AgriTech</option><option>SaaS</option><option>E-commerce</option></select></label>
+        <label>Funding required (USD)<input name="funding_required" type="number" min="1" value="1500000" required></label>
+      </div>
+      <button class="primary" type="submit">Analyze startup</button>
+    </form>
+    <div class="result" id="predictResult"><span class="muted">Prediction results will appear here.</span></div>
+  </section>
+
+  <section id="match" class="panel">
+    <form id="matchForm">
+      <label>Pitch / problem<textarea name="problem_statement" required>We help small retailers manage inventory using predictive AI.</textarea></label>
+      <label>Solution<textarea name="solution" required>A subscription SaaS dashboard for demand forecasting and procurement.</textarea></label>
+      <label>Sector<select name="sector"><option>SaaS</option><option>FinTech</option><option>HealthTech</option><option>EdTech</option><option>AgriTech</option><option>E-commerce</option></select></label>
+      <label>Funding required (USD)<input name="funding_required" type="number" min="1" value="1000000" required></label>
+      <button class="primary" type="submit">Find matching investors</button>
+    </form>
+    <div class="result" id="matchResult"><span class="muted">Ranked investor matches will appear here.</span></div>
+  </section>
+
+  <section id="verify" class="panel">
+    <form id="verifyForm"><label>Upload business document<input name="file" type="file" required></label><button class="primary" type="submit">Calculate trust score</button></form>
+    <div class="result" id="verifyResult"><span class="muted">Upload a document for a demo trust check.</span></div>
+  </section>
+
+  <section id="chat" class="panel">
+    <div class="chat"><div class="messages" id="messages"></div><form id="chatForm"><label>Sender<input name="sender" value="Entrepreneur" required></label><label>Message<input name="text" placeholder="Write a structured update..." required></label><button class="primary" type="submit">Send</button></form></div>
+  </section>
+</main>
+<script>
+  let authMode='login';
+  const authScreen=document.getElementById('authScreen');
+  const app=document.getElementById('app');
+  const authForm=document.getElementById('authForm');
+  const authError=document.getElementById('authError');
+  function setAuthMode(mode){
+    authMode=mode;
+    document.getElementById('loginTab').classList.toggle('active',mode==='login');
+    document.getElementById('registerTab').classList.toggle('active',mode==='register');
+    document.getElementById('nameField').style.display=mode==='register'?'grid':'none';
+    document.getElementById('roleField').style.display=mode==='register'?'grid':'none';
+    authForm.querySelector('button.primary').textContent=mode==='register'?'Create account':'Login';
+    authForm.elements.name.required=mode==='register'; authError.textContent='';
+  }
+  document.getElementById('loginTab').addEventListener('click',()=>setAuthMode('login'));
+  document.getElementById('registerTab').addEventListener('click',()=>setAuthMode('register'));
+  let currentUser=null;
+  async function showApp(user){
+    currentUser=user;
+    authScreen.style.display='none'; app.style.display='block';
+    document.getElementById('headerUser').style.display='flex';
+    document.getElementById('userLabel').textContent=`${user.name} · ${user.role==='investor'?'Investor':'Business'}`;
+
+    const token=localStorage.getItem('bridge_token');
+    const profileResponse=await fetch('/api/profile',{headers:{Authorization:`Bearer ${token}`}});
+    const profileData=await profileResponse.json();
+    if(!profileData.profile){ openProfile(user); }
+  }
+  function openProfile(user){
+    const investor=user.role==='investor';
+    document.getElementById('profileScreen').style.display='flex';
+    document.getElementById('profileTitle').textContent=investor?'Complete your investor profile':'Complete your business profile';
+    document.getElementById('profileDescription').textContent=investor?'Tell entrepreneurs about your preferred sectors and investment capacity.':'Describe your business idea and funding requirement.';
+    document.getElementById('fundingLabel').innerHTML=investor?'Amount willing to invest (USD)<input name="funding_amount" type="number" min="1" required>':'Funding required (USD)<input name="funding_amount" type="number" min="1" required>';
+    document.getElementById('ideaField').style.display=investor?'none':'grid';
+    document.getElementById('interestField').style.display=investor?'grid':'none';
+    document.getElementById('foundedYearField').style.display=investor?'grid':'none';
+    if(!investor){ document.getElementById('profileForm').elements.founded_year.value='2026'; }
+  }
+  document.getElementById('profileForm').addEventListener('submit',async event=>{
+    event.preventDefault();
+    const data=formDataObject(event.currentTarget); data.funding_amount=Number(data.funding_amount); data.team_size=Number(data.team_size||1); data.founded_year=Number(data.founded_year||2026);
+    const token=localStorage.getItem('bridge_token');
+    const response=await fetch('/api/profile',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify(data)});
+    if(!response.ok){document.getElementById('profileError').textContent=(await response.json()).detail||'Unable to save profile';return;}
+    document.getElementById('profileScreen').style.display='none';
+  });
+  async function restoreSession(){
+    const token=localStorage.getItem('bridge_token'); if(!token)return;
+    const response=await fetch('/api/me',{headers:{Authorization:`Bearer ${token}`}});
+    if(response.ok){showApp((await response.json()).user);} else localStorage.removeItem('bridge_token');
+  }
+  authForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const data=formDataObject(authForm); authError.textContent='';
+    const endpoint=authMode==='register'?'/api/register':'/api/login';
+    const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    const result=await response.json();
+    if(!response.ok){authError.textContent=result.detail||'Unable to continue';return;}
+    localStorage.setItem('bridge_token',result.token); showApp(result.user);
+  });
+  document.getElementById('logoutBtn').addEventListener('click',()=>{localStorage.removeItem('bridge_token'); location.reload();});
+  document.getElementById('editProfileBtn').addEventListener('click',()=>{ if(currentUser) openProfile(currentUser); });
+  restoreSession();
+
+  document.querySelectorAll('.tab').forEach(button => button.addEventListener('click', () => {
+    document.querySelectorAll('.tab,.panel').forEach(el => el.classList.remove('active'));
+    button.classList.add('active'); document.getElementById(button.dataset.panel).classList.add('active');
+  }));
+  const formDataObject = form => Object.fromEntries(new FormData(form).entries());
+  document.getElementById('predictForm').addEventListener('submit', async event => {
+    event.preventDefault(); const body = formDataObject(event.currentTarget); body.funding_required=Number(body.funding_required); body.team_size=1; body.founded_year=2026;
+    const response=await fetch('/api/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); const data=await response.json();
+    document.getElementById('predictResult').innerHTML=`<div class="score">${data.confidence_percentage}%</div><h3>${data.prediction}</h3><p class="muted">Estimated success probability</p>`;
+  });
+  document.getElementById('matchForm').addEventListener('submit', async event => {
+    event.preventDefault(); const body=formDataObject(event.currentTarget); body.funding_required=Number(body.funding_required); body.team_size=1; body.founded_year=2026;
+    const response=await fetch('/api/match',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); const data=await response.json();
+    document.getElementById('matchResult').innerHTML=`<div class="cards">${data.matches.map((m,i)=>`<div class="card"><b>${i+1}. ${m.name}</b><br><span class="muted">${m.focus}</span><br>Match: ${(m.match_score*100).toFixed(1)}% · ${m.typical_stage}</div>`).join('')}</div>`;
+  });
+  document.getElementById('verifyForm').addEventListener('submit', async event => {
+    event.preventDefault(); const response=await fetch('/api/verify-document',{method:'POST',body:new FormData(event.currentTarget)}); const data=await response.json();
+    const checks=Object.entries(data.checks).map(([k,v])=>`<li>${k.replaceAll('_',' ')}: ${v?'Pass':'Review'}</li>`).join('');
+    document.getElementById('verifyResult').innerHTML=`<div class="score">${data.trust_score}/100</div><h3>${data.risk_level}</h3><ul>${checks}</ul><p class="muted">${data.notice}</p>`;
+  });
+  async function loadMessages(){const r=await fetch('/api/deal-room/messages');const d=await r.json();document.getElementById('messages').innerHTML=d.messages.map(m=>`<div class="message"><b>${m.sender}:</b> ${m.text}</div>`).join('')||'<span class="muted">No messages yet.</span>';}
+  document.getElementById('chatForm').addEventListener('submit',async event=>{event.preventDefault();const b=formDataObject(event.currentTarget);await fetch('/api/deal-room/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});event.currentTarget.elements.text.value='';loadMessages();});
+  loadMessages();
+</script>
+</body>
+</html>
