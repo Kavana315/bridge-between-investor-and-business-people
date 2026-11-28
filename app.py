@@ -34,6 +34,7 @@ from startup_idea_scoring import assess_startup_idea
 
 ROOT = Path(__file__).resolve().parent
 DATABASE = ROOT / "app.db"
+LOGO_FILE = ROOT / "static" / "bridge-logo.svg"
 FUNDING_DATA = ROOT / "Investor–Business Matching dataset" / "ai_startup_funding_sample.csv"
 SECTORS = ["FinTech", "HealthTech", "EdTech", "AgriTech", "SaaS", "E-commerce", "AI/ML"]
 
@@ -329,8 +330,12 @@ def load_business_matches(sector, available_funding):
 
 
 if st.session_state.user is None:
-    st.title("Bridge")
-    st.caption("Investor and business matching platform")
+    logo_column, brand_column = st.columns([1, 12], vertical_alignment="center")
+    with logo_column:
+        st.image(LOGO_FILE, width=80, alt="Bridge connected-path logo")
+    with brand_column:
+        st.title("Bridge")
+        st.caption("Investor and business matching platform")
     tab_login, tab_register = st.tabs(["Login", "Register"])
 
     with tab_login:
@@ -370,6 +375,7 @@ user = st.session_state.user
 profile = get_profile(user["id"])
 
 with st.sidebar:
+    st.image(LOGO_FILE, width=64, alt="Bridge connected-path logo")
     st.title("Bridge")
     st.write(f"**{user['name']}**")
     st.caption(user["role"].capitalize())
