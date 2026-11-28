@@ -8,7 +8,9 @@
     :root { --navy:#10233f; --blue:#2f67d8; --cyan:#67d4c6; --ink:#182235; --muted:#667085; --bg:#f4f7fb; }
     * { box-sizing:border-box; } body { margin:0; font-family:Inter,Segoe UI,Arial,sans-serif; background:var(--bg); color:var(--ink); }
     header { background:var(--navy); color:white; padding:18px 5%; display:flex; justify-content:space-between; align-items:center; }
-    header h1 { margin:0; font-size:21px; } header span { color:#b8c6dd; font-size:13px; }
+    .brand { display:flex; align-items:center; gap:10px; min-width:190px; }
+    .brand img { width:38px; height:38px; }
+    header h1 { margin:0; font-size:21px; letter-spacing:.08em; } header span { color:#b8c6dd; font-size:13px; }
     main { max-width:1120px; margin:28px auto; padding:0 20px 40px; }
     .hero { background:linear-gradient(135deg,#173762,#237da2); color:white; border-radius:18px; padding:28px; margin-bottom:20px; }
     .hero h2 { margin:0 0 8px; } .hero p { margin:0; color:#dbeafe; }
@@ -23,11 +25,15 @@
     .result { background:#f8fafc; border:1px solid #e7edf5; border-radius:12px; padding:16px; min-height:220px; }
     .score { font-size:38px; font-weight:900; color:var(--blue); } .muted { color:var(--muted); }
     .cards { display:grid; gap:10px; } .card { border-left:4px solid var(--cyan); background:white; padding:12px; border-radius:8px; box-shadow:0 2px 8px rgba(16,35,63,.06); }
-    .chat { grid-column:1/-1; } .messages { height:230px; overflow:auto; border:1px solid #e4e7ec; border-radius:10px; padding:12px; background:#fafbfc; }
+    .chat { grid-column:1/-1; } .deal-room-controls { display:grid; grid-template-columns:1fr 1fr auto; gap:12px; align-items:end; margin-bottom:12px; } .messages { height:230px; overflow:auto; border:1px solid #e4e7ec; border-radius:10px; padding:12px; background:#fafbfc; }
     .message { margin:7px 0; } .message b { color:var(--blue); }
-    #chatForm { grid-template-columns:150px 1fr auto; align-items:end; } #chatForm button { height:43px; }
+    #chatForm { grid-template-columns:1fr auto; align-items:end; } #chatForm button { height:43px; } button.primary:disabled { background:#98a2b3; cursor:not-allowed; }
     .auth-screen { position:fixed; inset:0; z-index:20; background:linear-gradient(135deg,#10233f,#237da2); display:flex; align-items:center; justify-content:center; padding:20px; }
     .auth-card { width:min(460px,100%); background:white; border-radius:18px; padding:26px; box-shadow:0 20px 60px rgba(0,0,0,.25); }
+    .auth-brand { display:flex; align-items:center; gap:13px; margin-bottom:22px; }
+    .auth-brand img { width:54px; height:54px; }
+    .auth-brand strong { display:block; color:var(--navy); font-size:20px; letter-spacing:.12em; }
+    .auth-brand span { display:block; margin-top:3px; color:var(--muted); font-size:11px; letter-spacing:.08em; }
     .auth-card h2 { margin:0 0 5px; } .auth-card .subtitle { color:var(--muted); margin:0 0 18px; }
     .auth-tabs { display:grid; grid-template-columns:1fr 1fr; margin-bottom:16px; } .auth-tabs button { border:0; background:#edf2f7; padding:10px; cursor:pointer; } .auth-tabs button:first-child { border-radius:8px 0 0 8px; } .auth-tabs button:last-child { border-radius:0 8px 8px 0; }
     .auth-tabs button.active { background:var(--blue); color:white; }
@@ -35,20 +41,21 @@
     .auth-card .role input { width:auto; margin-right:6px; } .auth-error { color:#b42318; min-height:18px; font-size:13px; }
     #headerUser { display:flex; align-items:center; gap:10px; } #logoutBtn { border:1px solid rgba(255,255,255,.4); background:transparent; color:white; border-radius:8px; padding:7px 10px; cursor:pointer; }
     .profile-screen { position:fixed; inset:0; z-index:15; background:rgba(16,35,63,.92); display:none; align-items:center; justify-content:center; padding:20px; }
-    .profile-card { width:min(520px,100%); background:white; border-radius:18px; padding:26px; } .profile-card h2 { margin-top:0; }    @media(max-width:760px) { .panel.active { grid-template-columns:1fr; } #chatForm { grid-template-columns:1fr; } }
+    .profile-card { width:min(520px,100%); max-height:90vh; overflow-y:auto; background:white; border-radius:18px; padding:26px; } .profile-card h2 { margin-top:0; }    @media(max-width:760px) { .panel.active { grid-template-columns:1fr; } #chatForm,.deal-room-controls { grid-template-columns:1fr; } }
   </style>
 </head>
 <body>
-<header><h1>BRIDGE</h1><span id="headerTitle">Investor & Business Matching Platform</span><div id="headerUser" style="display:none"><span id="userLabel"></span><button id="editProfileBtn" style="border:1px solid rgba(255,255,255,.4);background:transparent;color:white;border-radius:8px;padding:7px 10px;cursor:pointer">Profile</button><button id="logoutBtn">Logout</button></div></header>
+<header><div class="brand"><img src="/bridge-logo.svg" alt=""><h1>BRIDGE</h1></div><span id="headerTitle">Investor & Business Matching Platform</span><div id="headerUser" style="display:none"><span id="userLabel"></span><button id="editProfileBtn" style="border:1px solid rgba(255,255,255,.4);background:transparent;color:white;border-radius:8px;padding:7px 10px;cursor:pointer">Profile</button><button id="logoutBtn">Logout</button></div></header>
 <div id="authScreen" class="auth-screen">
   <div class="auth-card">
+    <div class="auth-brand"><img src="/bridge-logo.svg" alt=""><div><strong>BRIDGE</strong><span>INVESTOR &amp; BUSINESS MATCHING</span></div></div>
     <h2>Welcome to Bridge</h2><p class="subtitle">Sign in or create an account for your role.</p>
     <div class="auth-tabs"><button id="loginTab" class="active" type="button">Login</button><button id="registerTab" type="button">Register</button></div>
     <form id="authForm">
       <label id="nameField" style="display:none">Full name<input name="name" minlength="2"></label>
       <label>Email<input name="email" type="email" required></label>
       <label>Password<input name="password" type="password" minlength="6" required></label>
-      <div id="roleField" style="display:none"><label>Account type</label><div class="role"><label><input type="radio" name="role" value="business" checked>Business</label><label><input type="radio" name="role" value="investor">Investor</label></div><label>Organization<input name="organization"></label></div>
+      <div id="roleField" style="display:none"><label>Account type</label><div class="role"><label><input type="radio" name="role" value="business" checked>Business</label><label><input type="radio" name="role" value="investor">Investor</label></div></div>
       <div id="authError" class="auth-error"></div>
       <button class="primary" type="submit">Login</button>
     </form>
@@ -57,51 +64,83 @@
 <div id="profileScreen" class="profile-screen">
   <div class="profile-card">
     <h2 id="profileTitle">Complete your profile</h2><p id="profileDescription" class="muted"></p>
+    <button id="profileBackToAuthBtn" class="primary" type="button" style="margin-bottom:12px;background:#475467">Back to Login / Register</button>
     <form id="profileForm">
       <label>Interested sector<select name="sector" required><option>FinTech</option><option>HealthTech</option><option>EdTech</option><option>AgriTech</option><option>SaaS</option><option>E-commerce</option><option>AI/ML</option></select></label>
       <label id="fundingLabel">Amount willing to invest (USD)<input name="funding_amount" type="number" min="1" required></label>
-      <label id="ideaField" style="display:none">Business idea<textarea name="business_idea" minlength="3"></textarea></label>
-      <label id="interestField" style="display:none">Investment interests<textarea name="investment_interest" minlength="3"></textarea></label>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label>Team size<input name="team_size" type="number" min="1" value="1"></label><label id="foundedYearField">Founded year<input name="founded_year" type="number" min="1900" max="2100" value="2026"></label></div>
+      <label id="ideaField" style="display:none">Business idea / problem<textarea name="business_idea" minlength="3"></textarea></label>
+      <label id="solutionField" style="display:none">Business solution<textarea name="business_solution" minlength="3"></textarea></label>
+      <label>Team size (1-10 members)<input name="team_size" type="number" min="1" max="10" value="1" required></label>
+      <p id="profileDocumentInfo" class="muted"></p>
+      <label>Upload verification document (PDF, TXT, or DOCX)<input name="document" type="file" accept=".pdf,.txt,.docx"></label>
+      <p class="muted">Use synthetic/sample files only. Documents are stored in the local database; checks are keyword-based demos, not identity verification.</p>
       <div id="profileError" class="auth-error"></div><button class="primary" type="submit">Save profile</button>
     </form>
+    <section id="businessIdeasManager" style="display:none;margin-top:20px">
+      <h3>Your business ideas</h3>
+      <div id="businessIdeasList" class="cards"></div>
+      <p id="businessIdeasNotice" class="muted"></p>
+      <form id="addBusinessIdeaForm">
+        <label>Idea title<input name="title" minlength="2" maxlength="120" required></label>
+        <label>Problem this idea addresses<textarea name="problem_statement" minlength="3" required></textarea></label>
+        <label>Solution for this idea<textarea name="solution" minlength="3" required></textarea></label>
+        <label>Sector<select name="sector"><option>FinTech</option><option>HealthTech</option><option>EdTech</option><option>AgriTech</option><option>SaaS</option><option>E-commerce</option><option>AI/ML</option></select></label>
+        <label>Funding required (USD)<input name="funding_required" type="number" min="1" value="100000" required></label>
+        <div id="addBusinessIdeaError" class="auth-error"></div>
+        <button class="primary" type="submit">Add another idea</button>
+      </form>
+    </section>
   </div>
 </div>
 <main id="app" style="display:none">
-  <section class="hero"><h2>Make funding decisions with data</h2><p>Predict startup potential, match compatible investors, verify documents, and communicate securely.</p></section>
-  <div class="tabs"><button class="tab active" data-panel="predict">Success Prediction</button><button class="tab" data-panel="match">Investor Matching</button><button class="tab" data-panel="verify">Trust Verification</button><button class="tab" data-panel="chat">Deal Room</button></div>
+  <section class="hero"><h2>Make funding decisions with data</h2><p>Assess idea readiness, match compatible investors, verify documents, and communicate securely.</p></section>
+  <div class="tabs"><button class="tab active" data-panel="predict">Idea Readiness</button><button class="tab" data-panel="match">Investor Matching</button><button class="tab" data-panel="verify">Trust Verification</button><button class="tab" data-panel="chat">Deal Room</button></div>
 
   <section id="predict" class="panel active">
+    <div id="selectedBusinessInfo" class="muted" style="grid-column:1/-1"></div>
     <form id="predictForm">
-      <label>Problem statement<textarea name="problem_statement" required>Small businesses need affordable access to digital inventory tools.</textarea></label>
-      <label>Solution<textarea name="solution" required>An AI platform that predicts demand and automates stock planning.</textarea></label>
+      <label id="businessPredictionIdeaLabel" style="display:none">Choose a saved business idea<select name="business_idea_id"></select></label>
+      <label>Problem statement<textarea name="problem_statement" required></textarea></label>
+      <label>Solution<textarea name="solution" required></textarea></label>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <label>Sector<select name="sector"><option>FinTech</option><option>HealthTech</option><option>EdTech</option><option>AgriTech</option><option>SaaS</option><option>E-commerce</option></select></label>
+        <label>Sector<select name="sector"><option>FinTech</option><option>HealthTech</option><option>EdTech</option><option>AgriTech</option><option>SaaS</option><option>E-commerce</option><option>AI/ML</option></select></label>
         <label>Funding required (USD)<input name="funding_required" type="number" min="1" value="1500000" required></label>
       </div>
-      <button class="primary" type="submit">Analyze startup</button>
+      <button class="primary" type="submit">Assess idea readiness</button>
     </form>
-    <div class="result" id="predictResult"><span class="muted">Prediction results will appear here.</span></div>
+    <button id="selectedBusinessPredictButton" class="primary" type="button" style="display:none">Assess selected business</button>
+    <div class="result" id="predictResult"><span class="muted">Idea readiness assessment will appear here.</span></div>
   </section>
 
   <section id="match" class="panel">
     <form id="matchForm">
-      <label>Pitch / problem<textarea name="problem_statement" required>We help small retailers manage inventory using predictive AI.</textarea></label>
-      <label>Solution<textarea name="solution" required>A subscription SaaS dashboard for demand forecasting and procurement.</textarea></label>
-      <label>Sector<select name="sector"><option>SaaS</option><option>FinTech</option><option>HealthTech</option><option>EdTech</option><option>AgriTech</option><option>E-commerce</option></select></label>
+      <label id="businessMatchIdeaLabel" style="display:none">Choose which idea to match<select name="idea_id"></select></label>
+      <label>Sector<select name="sector"><option>SaaS</option><option>FinTech</option><option>HealthTech</option><option>EdTech</option><option>AgriTech</option><option>E-commerce</option><option>AI/ML</option></select></label>
       <label>Funding required (USD)<input name="funding_required" type="number" min="1" value="1000000" required></label>
       <button class="primary" type="submit">Find matching investors</button>
     </form>
-    <div class="result" id="matchResult"><span class="muted">Ranked investor matches will appear here.</span></div>
+    <div id="businessMatchSummary" class="result" style="display:none;grid-column:1/-1"></div>
+    <div class="result" id="matchResult"><span class="muted">Find matching investors to open a private deal room with a registered account.</span></div>
+    <div id="investorMatchView" class="result" style="display:none;grid-column:1/-1"><span class="muted">Matching businesses will appear here.</span></div>
   </section>
 
   <section id="verify" class="panel">
-    <form id="verifyForm"><label>Upload business document<input name="file" type="file" required></label><button class="primary" type="submit">Calculate trust score</button></form>
+    <div class="result" id="savedProfileDocument"><span class="muted">No profile document uploaded yet.</span><button id="verifyProfileDocumentButton" class="primary" type="button" style="display:none">Verify document from my profile</button></div>
+    <form id="verifyForm"><label id="verifyUploadLabel">Upload business document<input name="file" type="file" accept=".pdf,.txt,.docx" required></label><button class="primary" type="submit">Calculate trust score</button></form>
     <div class="result" id="verifyResult"><span class="muted">Upload a document for a demo trust check.</span></div>
   </section>
 
   <section id="chat" class="panel">
-    <div class="chat"><div class="messages" id="messages"></div><form id="chatForm"><label>Sender<input name="sender" value="Entrepreneur" required></label><label>Message<input name="text" placeholder="Write a structured update..." required></label><button class="primary" type="submit">Send</button></form></div>
+    <div class="chat">
+      <div class="deal-room-controls">
+        <label>Start a conversation<select id="dealContactSelect"><option value="">Loading accounts…</option></select></label>
+        <label>Conversation<select id="dealRoomSelect"><option value="">No conversations yet</option></select></label>
+        <button id="openDealRoomButton" class="primary" type="button">Open conversation</button>
+      </div>
+      <p id="dealRoomStatus" class="muted">Choose a registered account to start or open a private conversation.</p>
+      <div class="messages" id="messages"></div>
+      <form id="chatForm"><label>Message<input name="text" placeholder="Open a conversation before sending" required disabled></label><button class="primary" type="submit" disabled>Send</button></form>
+    </div>
   </section>
 </main>
 <script>
@@ -122,35 +161,229 @@
   document.getElementById('loginTab').addEventListener('click',()=>setAuthMode('login'));
   document.getElementById('registerTab').addEventListener('click',()=>setAuthMode('register'));
   let currentUser=null;
+  let currentProfile=null;
+  let businessIdeas=[];
+  let selectedBusiness=null;
+  let matchSearchCompleted=false;
+  let currentDealRoomId=null;
+  let dealRoomRefreshTimer=null;
+  function setMessageComposerEnabled(enabled){
+    const form=document.getElementById('chatForm');
+    form.elements.text.disabled=!enabled;
+    form.querySelector('button[type="submit"]').disabled=!enabled;
+    form.elements.text.placeholder=enabled?'Write a message...':'Open a conversation before sending';
+  }
+  function prefillBusinessPrediction(profile){
+    const form=document.getElementById('predictForm');
+    form.elements.problem_statement.value=profile.business_idea||'';
+    form.elements.solution.value=profile.business_solution||profile.business_idea||'';
+    form.elements.sector.value=profile.sector;
+    form.elements.funding_required.value=profile.funding_amount;
+    document.getElementById('selectedBusinessInfo').textContent='Idea assessment uses your saved business profile.';
+  }
+  function getPrimaryBusinessIdea(){
+    return businessIdeas.find(idea=>idea.is_primary)||businessIdeas[0]||null;
+  }
+  function applyBusinessIdeaToPrediction(idea){
+    if(!idea)return;
+    const form=document.getElementById('predictForm');
+    form.elements.problem_statement.value=idea.problem_statement||'';
+    form.elements.solution.value=idea.solution||'';
+    form.elements.sector.value=idea.sector;
+    form.elements.funding_required.value=idea.funding_required;
+    document.getElementById('selectedBusinessInfo').textContent=`Assessing saved idea: ${idea.title}`;
+  }
+  function populateBusinessIdeaSelectors(){
+    const predictionSelect=document.querySelector('#businessPredictionIdeaLabel select');
+    const matchSelect=document.querySelector('#businessMatchIdeaLabel select');
+    for(const select of [predictionSelect,matchSelect]){
+      select.replaceChildren();
+      businessIdeas.forEach(idea=>{
+        select.add(new Option(`${idea.title} · ${idea.sector} · $${Number(idea.funding_required).toLocaleString()}`,idea.id));
+      });
+    }
+    const primary=getPrimaryBusinessIdea();
+    if(primary){
+      predictionSelect.value=String(primary.id);
+      matchSelect.value=String(primary.id);
+      applyBusinessIdeaToPrediction(primary);
+      document.getElementById('businessPredictionIdeaLabel').style.display='grid';
+      document.getElementById('businessMatchIdeaLabel').style.display='grid';
+      document.getElementById('matchForm').elements.sector.value=primary.sector;
+      document.getElementById('matchForm').elements.funding_required.value=primary.funding_required;
+    }else{
+      document.getElementById('businessPredictionIdeaLabel').style.display='none';
+      document.getElementById('businessMatchIdeaLabel').style.display='none';
+    }
+  }
+  function renderBusinessIdeasManager(){
+    const manager=document.getElementById('businessIdeasManager');
+    const list=document.getElementById('businessIdeasList');
+    const form=document.getElementById('addBusinessIdeaForm');
+    if(!currentUser||currentUser.role!=='business'){
+      manager.style.display='none';
+      return;
+    }
+    manager.style.display='block';
+    list.replaceChildren();
+    businessIdeas.forEach(idea=>{
+      const card=document.createElement('div');
+      card.className='card';
+      const title=document.createElement('b');
+      title.textContent=`${idea.title}${idea.is_primary?' · Profile idea':''}`;
+      const details=document.createElement('p');
+      details.className='muted';
+      details.textContent=`${idea.sector} · Funding: $${Number(idea.funding_required).toLocaleString()}`;
+      const problem=document.createElement('p');
+      problem.textContent=`Problem: ${idea.problem_statement}`;
+      const solution=document.createElement('p');
+      solution.textContent=`Solution: ${idea.solution}`;
+      card.append(title,details,problem,solution);
+      list.append(card);
+    });
+    const canAdd=Boolean(currentProfile);
+    document.getElementById('businessIdeasNotice').textContent=canAdd
+      ?'Each idea has its own problem, solution, sector, and funding requirement.'
+      :'Save your first business profile before adding another idea.';
+    form.style.display=canAdd?'grid':'none';
+  }
+  function renderBusinessMatchSummary(profile){
+    const target=document.getElementById('businessMatchSummary');
+    target.replaceChildren();
+    if(!profile){target.style.display='none';return;}
+    target.style.display='block';
+    const matchingForm=document.getElementById('matchForm');
+    const selectedIdea=businessIdeas.find(
+      idea=>String(idea.id)===matchingForm.elements.idea_id.value
+    )||getPrimaryBusinessIdea();
+    if(selectedIdea){
+      matchingForm.elements.sector.value=selectedIdea.sector;
+      matchingForm.elements.funding_required.value=selectedIdea.funding_required;
+    }else{
+      matchingForm.elements.sector.value=profile.sector;
+      matchingForm.elements.funding_required.value=profile.funding_amount;
+    }
+    const heading=document.createElement('h3'); heading.textContent='Your business details';
+    const idea=document.createElement('p'); idea.textContent=`Business idea: ${selectedIdea?selectedIdea.title:profile.business_idea||'Not provided'}`;
+    const funding=document.createElement('p'); funding.textContent=`Funding required: $${Number(selectedIdea?selectedIdea.funding_required:profile.funding_amount).toLocaleString()}`;
+    target.append(heading,idea,funding);
+  }
   async function showApp(user){
     currentUser=user;
     authScreen.style.display='none'; app.style.display='block';
     document.getElementById('headerUser').style.display='flex';
     document.getElementById('userLabel').textContent=`${user.name} · ${user.role==='investor'?'Investor':'Business'}`;
+    const investor=user.role==='investor';
+    const tabLabels=investor
+      ? {predict:'Selected Business Assessment',match:'Business Matching',verify:'Business Verification'}
+      : {predict:'Idea Readiness Assessment',match:'Investor Matching',verify:'Investor Verification'};
+    document.querySelectorAll('.tab').forEach(button=>{
+      if(tabLabels[button.dataset.panel]) button.textContent=tabLabels[button.dataset.panel];
+    });
+    document.getElementById('matchForm').style.display=investor?'none':'grid';
+    document.getElementById('matchResult').style.display=investor?'none':'block';
+    document.getElementById('investorMatchView').style.display=investor?'block':'none';
+    document.getElementById('predictForm').style.display=investor?'none':'grid';
+    document.getElementById('selectedBusinessPredictButton').style.display='none';
+    document.getElementById('selectedBusinessInfo').textContent=investor
+      ? 'Choose a business from Business Matching before assessing its idea.'
+      : '';
+    document.getElementById('verifyUploadLabel').firstChild.textContent=investor
+      ? 'Upload business-owner verification document'
+      : 'Upload investor verification document';
 
     const token=localStorage.getItem('bridge_token');
     const profileResponse=await fetch('/api/profile',{headers:{Authorization:`Bearer ${token}`}});
     const profileData=await profileResponse.json();
-    if(!profileData.profile){ openProfile(user); }
+    currentProfile=profileData.profile;
+    businessIdeas=currentProfile?.business_ideas||[];
+    populateBusinessIdeaSelectors();
+    renderBusinessIdeasManager();
+    if(!profileData.profile){ await openProfile(user); }
+    await loadSavedProfileDocument();
+    if(investor && profileData.profile){
+      document.querySelectorAll('.tab,.panel').forEach(el=>el.classList.remove('active'));
+      document.querySelector('.tab[data-panel="match"]').classList.add('active');
+      document.getElementById('match').classList.add('active');
+      loadBusinessMatches();
+    }else if(profileData.profile){
+      prefillBusinessPrediction(profileData.profile);
+      renderBusinessMatchSummary(profileData.profile);
+    }
+    await loadDealRoomData();
   }
-  function openProfile(user){
+  async function openProfile(user){
     const investor=user.role==='investor';
+    const form=document.getElementById('profileForm');
     document.getElementById('profileScreen').style.display='flex';
     document.getElementById('profileTitle').textContent=investor?'Complete your investor profile':'Complete your business profile';
     document.getElementById('profileDescription').textContent=investor?'Tell entrepreneurs about your preferred sectors and investment capacity.':'Describe your business idea and funding requirement.';
     document.getElementById('fundingLabel').innerHTML=investor?'Amount willing to invest (USD)<input name="funding_amount" type="number" min="1" required>':'Funding required (USD)<input name="funding_amount" type="number" min="1" required>';
     document.getElementById('ideaField').style.display=investor?'none':'grid';
-    document.getElementById('interestField').style.display=investor?'grid':'none';
-    document.getElementById('foundedYearField').style.display=investor?'grid':'none';
-    if(!investor){ document.getElementById('profileForm').elements.founded_year.value='2026'; }
+    document.getElementById('solutionField').style.display=investor?'none':'grid';
+    document.querySelector('#ideaField textarea').required=!investor;
+    document.querySelector('#solutionField textarea').required=!investor;
+    document.getElementById('profileDocumentInfo').textContent=currentProfile?.document?.filename
+      ? `Current document: ${currentProfile.document.filename}. Upload another file to replace it.`
+      : 'You can upload a verification document now or later from Edit profile.';
+    renderBusinessIdeasManager();
+    if(currentProfile){
+      form.elements.sector.value=currentProfile.sector;
+      form.elements.funding_amount.value=currentProfile.funding_amount;
+      form.elements.business_idea.value=currentProfile.business_idea||'';
+      form.elements.business_solution.value=currentProfile.business_solution||'';
+      form.elements.team_size.value=currentProfile.team_size||1;
+    }
   }
   document.getElementById('profileForm').addEventListener('submit',async event=>{
     event.preventDefault();
-    const data=formDataObject(event.currentTarget); data.funding_amount=Number(data.funding_amount); data.team_size=Number(data.team_size||1); data.founded_year=Number(data.founded_year||2026);
+    const formData=new FormData(event.currentTarget);
+    const selectedFile=formData.get('document');
+    const data=Object.fromEntries(formData.entries()); delete data.document;
+    data.funding_amount=Number(data.funding_amount); data.team_size=Number(data.team_size||1);
+    if(currentUser.role==='business'){
+      const errors=[
+        descriptionValidationError(data.business_idea,'Problem statement'),
+        descriptionValidationError(data.business_solution,'Solution')
+      ].filter(Boolean);
+      if(errors.length){document.getElementById('profileError').textContent=errors.join(' ');return;}
+    }
     const token=localStorage.getItem('bridge_token');
     const response=await fetch('/api/profile',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify(data)});
-    if(!response.ok){document.getElementById('profileError').textContent=(await response.json()).detail||'Unable to save profile';return;}
+    if(!response.ok){document.getElementById('profileError').textContent=apiErrorMessage((await response.json()).detail,'Unable to save profile');return;}
+    const savedProfile=(await response.json()).profile;
+    data.business_ideas=savedProfile.business_ideas||[];
+    if(selectedFile instanceof File && selectedFile.size>0){
+      const uploadForm=new FormData(); uploadForm.append('file',selectedFile);
+      const uploadResponse=await fetch('/api/profile/document',{method:'POST',headers:{Authorization:`Bearer ${token}`},body:uploadForm});
+      if(!uploadResponse.ok){document.getElementById('profileError').textContent=apiErrorMessage((await uploadResponse.json()).detail,'Profile saved, but the document upload failed.');return;}
+      data.document=(await uploadResponse.json()).document;
+    }else if(currentProfile?.document){
+      data.document=currentProfile.document;
+    }
     document.getElementById('profileScreen').style.display='none';
+    currentProfile=data;
+    businessIdeas=data.business_ideas||[];
+    populateBusinessIdeaSelectors();
+    renderBusinessIdeasManager();
+    await loadSavedProfileDocument();
+    if(currentUser.role==='investor'){
+      selectedBusiness=null;
+      matchSearchCompleted=false;
+      document.getElementById('selectedBusinessPredictButton').style.display='none';
+      document.getElementById('selectedBusinessInfo').textContent='Choose a business from Business Matching before assessing its idea.';
+      document.getElementById('predictResult').textContent='Idea readiness assessment will appear here.';
+      const filters=document.getElementById('investorMatchFilterForm');
+      if(filters){
+        filters.elements.sector.value=data.sector;
+        filters.elements.available_funding.value=data.funding_amount;
+      }
+      document.querySelector('.tab[data-panel="match"]').click();
+    }else{
+      prefillBusinessPrediction(data);
+      renderBusinessMatchSummary(data);
+    }
+    loadDealRoomData();
   });
   async function restoreSession(){
     const token=localStorage.getItem('bridge_token'); if(!token)return;
@@ -163,36 +396,559 @@
     const endpoint=authMode==='register'?'/api/register':'/api/login';
     const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
     const result=await response.json();
-    if(!response.ok){authError.textContent=result.detail||'Unable to continue';return;}
+    if(!response.ok){authError.textContent=apiErrorMessage(result.detail,'Unable to continue');return;}
     localStorage.setItem('bridge_token',result.token); showApp(result.user);
   });
-  document.getElementById('logoutBtn').addEventListener('click',()=>{localStorage.removeItem('bridge_token'); location.reload();});
+  function returnToAuthScreen(){
+    if(dealRoomRefreshTimer) clearInterval(dealRoomRefreshTimer);
+    localStorage.removeItem('bridge_token');
+    location.reload();
+  }
+  document.getElementById('logoutBtn').addEventListener('click',()=>{
+    if(dealRoomRefreshTimer) clearInterval(dealRoomRefreshTimer);
+    localStorage.removeItem('bridge_token');
+    location.reload();
+  });
+  document.getElementById('profileBackToAuthBtn').addEventListener('click',returnToAuthScreen);
   document.getElementById('editProfileBtn').addEventListener('click',()=>{ if(currentUser) openProfile(currentUser); });
   restoreSession();
+  document.getElementById('addBusinessIdeaForm').addEventListener('submit',async event=>{
+    event.preventDefault();
+    const form=event.currentTarget;
+    const body=formDataObject(form);
+    body.funding_required=Number(body.funding_required);
+    const errors=[
+      descriptionValidationError(body.problem_statement,'Problem statement'),
+      descriptionValidationError(body.solution,'Solution')
+    ].filter(Boolean);
+    const errorTarget=document.getElementById('addBusinessIdeaError');
+    errorTarget.textContent=errors.join(' ');
+    if(errors.length)return;
+    const button=form.querySelector('button[type="submit"]');
+    button.disabled=true;
+    try{
+      const response=await fetch('/api/business-ideas',{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Authorization:`Bearer ${localStorage.getItem('bridge_token')}`},
+        body:JSON.stringify(body)
+      });
+      const data=await response.json();
+      if(!response.ok){
+        errorTarget.textContent=apiErrorMessage(data.detail,'Unable to add this idea.');
+        return;
+      }
+      businessIdeas.push(data.business_idea);
+      currentProfile.business_ideas=businessIdeas;
+      form.reset();
+      populateBusinessIdeaSelectors();
+      renderBusinessIdeasManager();
+      renderBusinessMatchSummary(currentProfile);
+    }catch(error){
+      console.error('Adding business idea failed:',error);
+      errorTarget.textContent='Unable to add this idea. Check your connection and try again.';
+    }finally{
+      button.disabled=false;
+    }
+  });
+  document.querySelector('#businessPredictionIdeaLabel select').addEventListener('change',event=>{
+    const idea=businessIdeas.find(item=>String(item.id)===event.currentTarget.value);
+    applyBusinessIdeaToPrediction(idea);
+  });
+  document.querySelector('#businessMatchIdeaLabel select').addEventListener('change',event=>{
+    const idea=businessIdeas.find(item=>String(item.id)===event.currentTarget.value);
+    if(!idea)return;
+    const form=document.getElementById('matchForm');
+    form.elements.sector.value=idea.sector;
+    form.elements.funding_required.value=idea.funding_required;
+    renderBusinessMatchSummary(currentProfile);
+  });
 
   document.querySelectorAll('.tab').forEach(button => button.addEventListener('click', () => {
     document.querySelectorAll('.tab,.panel').forEach(el => el.classList.remove('active'));
     button.classList.add('active'); document.getElementById(button.dataset.panel).classList.add('active');
+    if(button.dataset.panel==='match' && currentUser && currentUser.role==='investor') loadBusinessMatches();
   }));
   const formDataObject = form => Object.fromEntries(new FormData(form).entries());
-  document.getElementById('predictForm').addEventListener('submit', async event => {
-    event.preventDefault(); const body = formDataObject(event.currentTarget); body.funding_required=Number(body.funding_required); body.team_size=1; body.founded_year=2026;
-    const response=await fetch('/api/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); const data=await response.json();
-    document.getElementById('predictResult').innerHTML=`<div class="score">${data.confidence_percentage}%</div><h3>${data.prediction}</h3><p class="muted">Estimated success probability</p>`;
+  function apiErrorMessage(detail,fallback){
+    if(Array.isArray(detail)) return detail.map(item=>item.msg||String(item)).join(' ');
+    return detail||fallback;
+  }
+  function descriptionValidationError(value,label){
+    const words=(value.toLowerCase().match(/[a-z]+/g)||[]);
+    const filler=new Set(['a','an','and','are','as','at','be','but','by','for','from','i','in','into','is','it','of','on','or','our','the','this','to','we','with','you']);
+    const descriptive=[...new Set(words.filter(word=>word.length>1&&!filler.has(word)))];
+    const vowelWords=descriptive.filter(word=>/[aeiou]/.test(word));
+    const keyboard=['qwerty','asdf','zxcv','poiuy','lkjh','mnbv'];
+    const gibberish=words.some(word=>/^(.)\1{3,}$/.test(word)||/^(.{2,})\1+$/.test(word)||/[bcdfghjklmnpqrstvwxyz]{6,}/.test(word)||keyboard.some(sequence=>word.includes(sequence)));
+    if(words.length<3||descriptive.length<2||vowelWords.length<2||gibberish){
+      return `${label} must be a clear description with at least 3 words and 2 descriptive words.`;
+    }
+    return '';
+  }
+  function showPredictionForBusiness(business){
+    selectedBusiness=business;
+    document.getElementById('selectedBusinessInfo').textContent=`Selected business: ${business.name}`;
+    const predictionButton=document.getElementById('selectedBusinessPredictButton');
+    predictionButton.style.display='block';
+    predictionButton.disabled=false;
+    document.getElementById('predictResult').textContent='Idea readiness assessment will appear here.';
+    document.querySelector('.tab[data-panel="predict"]').click();
+  }
+  function renderIdeaAssessment(target,assessment,businessName=''){
+    target.replaceChildren();
+    const score=document.createElement('div');
+    score.className='score';
+    score.textContent=`${assessment.readiness_score}/100`;
+    const heading=document.createElement('h3');
+    heading.textContent=businessName?`${businessName}: ${assessment.rating}`:assessment.rating;
+    const list=document.createElement('ul');
+    assessment.factors.forEach(factor=>{
+      const item=document.createElement('li');
+      item.textContent=`${factor.factor}: ${factor.score}/${factor.out_of} — ${factor.feedback}`;
+      list.append(item);
+    });
+    const notice=document.createElement('p');
+    notice.className='muted';
+    notice.textContent=assessment.notice;
+    target.append(score,heading,list,notice);
+  }
+  document.getElementById('selectedBusinessPredictButton').addEventListener('click',async()=>{
+    const button=document.getElementById('selectedBusinessPredictButton');
+    const result=document.getElementById('predictResult');
+    const filters=document.getElementById('investorMatchFilterForm');
+    if(!selectedBusiness||!filters){
+      result.textContent='Select a business from Business Matching first.';
+      return;
+    }
+    button.disabled=true;
+    result.textContent='Assessing the selected business idea…';
+    try{
+      const response=await fetch('/api/predict-selected-business',{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Authorization:`Bearer ${localStorage.getItem('bridge_token')}`},
+        body:JSON.stringify({
+          business_id:String(selectedBusiness.id),
+          sector:filters.elements.sector.value,
+          available_funding:Number(filters.elements.available_funding.value)
+        })
+      });
+      const data=await response.json();
+      if(!response.ok){
+        result.textContent=apiErrorMessage(data.detail,'Unable to predict this business.');
+        return;
+      }
+      renderIdeaAssessment(result,data,data.business_name);
+    }catch(error){
+      console.error('Selected-business assessment failed:',error);
+      result.textContent='Unable to reach the assessment service. Try again.';
+    }finally{
+      button.disabled=false;
+    }
   });
+  async function loadBusinessMatches(){
+    const target=document.getElementById('investorMatchView');
+    if(!currentUser || currentUser.role!=='investor') return;
+    let filterForm=document.getElementById('investorMatchFilterForm');
+    if(!filterForm){
+      const notice=document.createElement('p'); notice.className='muted';
+      notice.textContent='Matches use your selected sector and available funding. Historical funding announcements are not proof that a company is currently fundraising.';
+      filterForm=document.createElement('form'); filterForm.id='investorMatchFilterForm'; filterForm.style.cssText='display:grid;gap:12px;margin:12px 0';
+      const sectorLabel=document.createElement('label'); sectorLabel.textContent='Investment sector';
+      const sectorSelect=document.createElement('select'); sectorSelect.name='sector'; sectorSelect.required=true;
+      ['FinTech','HealthTech','EdTech','AgriTech','SaaS','E-commerce','AI/ML'].forEach(sector=>sectorSelect.add(new Option(sector,sector)));
+      sectorSelect.value=currentProfile&&currentProfile.sector?currentProfile.sector:'FinTech';
+      sectorLabel.append(sectorSelect);
+      const fundingLabel=document.createElement('label'); fundingLabel.textContent='Available investment funding (USD)';
+      const fundingInput=document.createElement('input'); fundingInput.name='available_funding'; fundingInput.type='number'; fundingInput.min='1'; fundingInput.step='1'; fundingInput.required=true;
+      fundingInput.value=currentProfile&&currentProfile.funding_amount?currentProfile.funding_amount:'1000000'; fundingLabel.append(fundingInput);
+      const searchButton=document.createElement('button'); searchButton.className='primary'; searchButton.type='submit'; searchButton.textContent='Find matching businesses';
+      filterForm.append(sectorLabel,fundingLabel,searchButton);
+      const results=document.createElement('div'); results.id='investorMatchResults';
+      target.replaceChildren(notice,filterForm,results);
+      filterForm.addEventListener('submit',event=>{
+        event.preventDefault();
+        matchSearchCompleted=true;
+        selectedBusiness=null;
+        document.getElementById('selectedBusinessPredictButton').style.display='none';
+        document.getElementById('selectedBusinessInfo').textContent='Choose a business from Business Matching before assessing its idea.';
+        searchBusinessMatches();
+      });
+    }
+    if(matchSearchCompleted) await searchBusinessMatches();
+    else document.getElementById('investorMatchResults').textContent='Choose your sector and available funding, then find matching businesses.';
+  }
+  async function searchBusinessMatches(){
+    const form=document.getElementById('investorMatchFilterForm');
+    const results=document.getElementById('investorMatchResults');
+    if(!form||!results) return;
+    const params=new URLSearchParams({
+      sector:form.elements.sector.value,
+      available_funding:form.elements.available_funding.value
+    });
+    results.textContent='Finding businesses that fit your selected sector and funding…';
+    const response=await fetch(`/api/business-match?${params}`,{headers:{Authorization:`Bearer ${localStorage.getItem('bridge_token')}`}});
+    const data=await response.json();
+    if(!response.ok){results.textContent=apiErrorMessage(data.detail,'Unable to find business matches.');return;}
+    if(!data.matches.length){results.textContent='No businesses match this sector and funding amount. Adjust the filters and try again.';return;}
+    results.replaceChildren();
+    const cards=document.createElement('div'); cards.className='cards';
+    data.matches.forEach((business,index)=>{
+      const card=document.createElement('div'); card.className='card';
+      const heading=document.createElement('b'); heading.textContent=`${index+1}. ${business.name}`;
+      const details=document.createElement('p'); details.className='muted';
+      const location=business.location||'Location not provided';
+      details.textContent=`${business.source} · ${location} · ${business.sector} · ${business.funding_type}: $${Number(business.funding_amount).toLocaleString()}${business.stage?' · '+business.stage:''} · Match: ${(business.match_score*100).toFixed(1)}%`;
+      const idea=document.createElement('p'); idea.textContent=`${business.business_idea_title?business.business_idea_title+': ':''}${business.business_idea||'Not provided in the available listing.'}`;
+      const button=document.createElement('button'); button.className='primary'; button.type='button'; button.textContent='Select for idea assessment';
+      button.addEventListener('click',()=>showPredictionForBusiness(business));
+      card.append(heading,details,idea,button); cards.append(card);
+    });
+    results.append(cards);
+  }
+  async function loadDealRoomData(){
+    if(!currentUser) return;
+    await loadDealContacts();
+    await loadDealRooms(currentDealRoomId);
+    if(dealRoomRefreshTimer) clearInterval(dealRoomRefreshTimer);
+    dealRoomRefreshTimer=setInterval(()=>loadDealRooms(currentDealRoomId),5000);
+  }
+  async function loadDealContacts(){
+    const select=document.getElementById('dealContactSelect');
+    const previousSelection=select.value;
+    const response=await fetch('/api/deal-room/contacts',{headers:{Authorization:`Bearer ${localStorage.getItem('bridge_token')}`}});
+    const data=await response.json();
+    select.replaceChildren();
+    if(!response.ok){
+      select.add(new Option('Unable to load accounts',''));
+      document.getElementById('openDealRoomButton').disabled=true;
+      document.getElementById('dealRoomStatus').textContent=apiErrorMessage(data.detail,'Unable to load deal-room accounts.');
+      setMessageComposerEnabled(false);
+      return;
+    }
+    if(!data.contacts.length){
+      select.add(new Option('No registered accounts available',''));
+    }else{
+      select.add(new Option('Choose an account',''));
+      const registeredGroup=document.createElement('optgroup');
+      registeredGroup.label='Registered accounts';
+      data.contacts.forEach(contact=>registeredGroup.append(
+        new Option(`${contact.name} · ${contact.role} · ${contact.sector}`,contact.id)
+      ));
+      select.append(registeredGroup);
+    }
+    const datasetProfiles=data.dataset_profiles||[];
+    if(datasetProfiles.length){
+      const datasetGroup=document.createElement('optgroup');
+      datasetGroup.label='Dataset profiles (reference only)';
+      datasetGroup.dataset.referenceOnly='true';
+      datasetProfiles.forEach(profile=>{
+        const option=new Option(
+          `${profile.name} · ${profile.role} · ${profile.sector} · not registered`,
+          profile.id
+        );
+        option.disabled=true;
+        datasetGroup.append(option);
+      });
+      select.append(datasetGroup);
+    }
+    if(!data.contacts.length){
+      document.getElementById('openDealRoomButton').disabled=true;
+      document.getElementById('dealRoomStatus').textContent=datasetProfiles.length
+        ?'Dataset profiles are listed for reference only. Register an investor or business account to start a two-way conversation.'
+        :'No opposite-side accounts with completed profiles are available yet.';
+      setMessageComposerEnabled(false);
+      return;
+    }
+    document.getElementById('openDealRoomButton').disabled=false;
+    if(data.contacts.some(contact=>String(contact.id)===previousSelection)){
+      select.value=previousSelection;
+    }
+    if(!currentDealRoomId&&select.value){
+      const selectedContact=data.contacts.find(contact=>String(contact.id)===select.value);
+      document.getElementById('dealRoomStatus').textContent=`Ready to message ${selectedContact.name}. Send your first message to open a conversation.`;
+    }
+    setMessageComposerEnabled(Boolean(currentDealRoomId||select.value));
+  }
+  async function loadDealRooms(roomToSelect){
+    if(!currentUser) return;
+    const response=await fetch('/api/deal-room',{headers:{Authorization:`Bearer ${localStorage.getItem('bridge_token')}`}});
+    const data=await response.json();
+    const select=document.getElementById('dealRoomSelect');
+    select.replaceChildren();
+    if(!response.ok){
+      select.add(new Option('Unable to load conversations',''));
+      document.getElementById('dealRoomStatus').textContent=apiErrorMessage(data.detail,'Unable to load deal rooms.');
+      setMessageComposerEnabled(false);
+      return;
+    }
+    if(!data.rooms.length){
+      currentDealRoomId=null;
+      select.add(new Option('No conversations yet',''));
+      const selectedContact=document.getElementById('dealContactSelect').selectedOptions[0];
+      const datasetGroup=document.querySelector(
+        '#dealContactSelect optgroup[data-reference-only="true"]'
+      );
+      const hasDatasetProfiles=Boolean(datasetGroup&&datasetGroup.options.length);
+      if(document.getElementById('dealContactSelect').value){
+        document.getElementById('dealRoomStatus').textContent=`Ready to message ${selectedContact.textContent}. Send your first message to open a conversation.`;
+        document.getElementById('messages').textContent='Your first message will create a private conversation with this account.';
+      }else if(hasDatasetProfiles){
+        document.getElementById('dealRoomStatus').textContent='Dataset profiles are reference-only and cannot receive messages. Choose a registered account for a two-way conversation.';
+        document.getElementById('messages').textContent='Register an investor or business account before starting a private conversation.';
+      }else{
+        document.getElementById('dealRoomStatus').textContent='Select an account to start a conversation.';
+        document.getElementById('messages').textContent='Select an account above, then send a message or click Open conversation.';
+      }
+      setMessageComposerEnabled(Boolean(document.getElementById('dealContactSelect').value));
+      return;
+    }
+    const preferred=roomToSelect||currentDealRoomId;
+    const selected=data.rooms.find(room=>room.room_id===Number(preferred))||data.rooms[0];
+    data.rooms.forEach(room=>{
+      select.add(new Option(`${room.counterpart_name} · ${room.counterpart_role} · ${room.sector}`,room.room_id));
+    });
+    currentDealRoomId=selected.room_id;
+    select.value=String(currentDealRoomId);
+    setMessageComposerEnabled(true);
+    document.getElementById('dealRoomStatus').textContent=`Conversation with ${selected.counterpart_name}. Messages are shared with this account.`;
+    await loadDealRoomMessages();
+  }
+  async function loadDealRoomMessages(){
+    const target=document.getElementById('messages');
+    if(!currentDealRoomId){
+      target.textContent='Choose or open a conversation to view messages.';
+      return;
+    }
+    const roomId=currentDealRoomId;
+    const response=await fetch(`/api/deal-room/${roomId}/messages`,{headers:{Authorization:`Bearer ${localStorage.getItem('bridge_token')}`}});
+    const data=await response.json();
+    if(!response.ok){
+      document.getElementById('dealRoomStatus').textContent=apiErrorMessage(data.detail,'Unable to load messages.');
+      return;
+    }
+    if(roomId!==currentDealRoomId) return;
+    target.replaceChildren();
+    if(!data.messages.length){
+      target.textContent='No messages yet. Send the first message.';
+      return;
+    }
+    data.messages.forEach(message=>{
+      const line=document.createElement('div'); line.className='message';
+      const sender=document.createElement('b');
+      sender.textContent=`${message.sender_name} (${message.sender_role}): `;
+      line.append(sender,document.createTextNode(message.text));
+      target.append(line);
+    });
+    target.scrollTop=target.scrollHeight;
+  }
+  async function openDealConversation(counterpartId){
+    try{
+      const response=await fetch('/api/deal-room',{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Authorization:`Bearer ${localStorage.getItem('bridge_token')}`},
+        body:JSON.stringify({counterpart_id:counterpartId})
+      });
+      const data=await response.json();
+      if(!response.ok){
+        document.getElementById('dealRoomStatus').textContent=apiErrorMessage(data.detail,'Unable to open this conversation.');
+        return false;
+      }
+      const contactSelect=document.getElementById('dealContactSelect');
+      if(Array.from(contactSelect.options).some(option=>option.value===String(counterpartId))){
+        contactSelect.value=String(counterpartId);
+      }
+      await loadDealRooms(data.room_id);
+      return currentDealRoomId===Number(data.room_id);
+    }catch(error){
+      console.error('Opening deal-room conversation failed:',error);
+      document.getElementById('dealRoomStatus').textContent='Unable to open this conversation. Check your connection and try again.';
+      return false;
+    }
+  }
+  document.getElementById('openDealRoomButton').addEventListener('click',async()=>{
+    const counterpartId=Number(document.getElementById('dealContactSelect').value);
+    if(!counterpartId){
+      document.getElementById('dealRoomStatus').textContent='Choose a registered account first.';
+      return;
+    }
+    await openDealConversation(counterpartId);
+  });
+  document.getElementById('dealContactSelect').addEventListener('change',event=>{
+    const select=event.currentTarget;
+    if(!currentDealRoomId&&select.value){
+      document.getElementById('dealRoomStatus').textContent=`Ready to message ${select.selectedOptions[0].textContent}. Send your first message to open a conversation.`;
+      document.getElementById('messages').textContent='Your first message will create a private conversation with this account.';
+    }else if(!currentDealRoomId){
+      document.getElementById('dealRoomStatus').textContent='Select an account to start a conversation.';
+      document.getElementById('messages').textContent='Select an account above, then send a message or click Open conversation.';
+    }
+    setMessageComposerEnabled(Boolean(currentDealRoomId||select.value));
+  });
+  document.getElementById('dealRoomSelect').addEventListener('change',event=>{
+    currentDealRoomId=Number(event.currentTarget.value)||null;
+    setMessageComposerEnabled(false);
+    loadDealRooms(currentDealRoomId);
+  });
+  document.getElementById('predictForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    if(currentUser && currentUser.role==='investor' && !selectedBusiness){
+      document.getElementById('predictResult').textContent='Select a business from Business Matching first.';
+      return;
+    }
+    const body = formDataObject(event.currentTarget); body.funding_required=Number(body.funding_required); body.team_size=1; body.founded_year=2026;
+    const errors=[
+      descriptionValidationError(body.problem_statement,'Problem statement'),
+      descriptionValidationError(body.solution,'Solution')
+    ].filter(Boolean);
+    if(errors.length){
+      document.getElementById('predictResult').textContent=errors.join(' ');
+      return;
+    }
+    const response=await fetch('/api/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); const data=await response.json();
+    if(!response.ok){document.getElementById('predictResult').textContent=apiErrorMessage(data.detail,'Unable to assess idea readiness.');return;}
+    renderIdeaAssessment(document.getElementById('predictResult'),data);
+  });
+  function renderInvestorMatches(target,data){
+    target.replaceChildren();
+    if(data.idea){
+      const selectedIdea=document.createElement('p');
+      selectedIdea.className='muted';
+      selectedIdea.textContent=`Matching investors for: ${data.idea.title} · ${data.idea.sector} · $${Number(data.idea.funding_required).toLocaleString()}`;
+      target.append(selectedIdea);
+    }
+    const registeredMatches=data.matches||[];
+    if(registeredMatches.length){
+      const heading=document.createElement('h3');
+      heading.textContent='Registered investors';
+      const cards=document.createElement('div');
+      cards.className='cards';
+      registeredMatches.forEach((match,index)=>{
+        const card=document.createElement('div');
+        card.className='card';
+        const title=document.createElement('b');
+        title.textContent=`${index+1}. ${match.name}`;
+        const details=document.createElement('p');
+        details.className='muted';
+        details.textContent=`Matched sector: ${match.matched_sector} · Available funding: up to $${Number(match.max_funding).toLocaleString()} · Match: ${(match.match_score*100).toFixed(1)}%`;
+        const button=document.createElement('button');
+        button.className='primary';
+        button.type='button';
+        button.textContent='Open deal room';
+        button.addEventListener('click',async()=>{
+          button.disabled=true;
+          button.textContent='Opening deal room…';
+          if(await openDealConversation(match.account_id)){
+            document.querySelector('.tab[data-panel="chat"]').click();
+          }else{
+            button.disabled=false;
+            button.textContent='Open deal room';
+          }
+        });
+        card.append(title,details,button);
+        cards.append(card);
+      });
+      target.append(heading,cards);
+    }else{
+      const empty=document.createElement('p');
+      empty.className='muted';
+      empty.textContent='No registered investor accounts match this sector and funding requirement. To open a two-way deal room, an investor must register with a completed profile that fits these criteria.';
+      target.append(empty);
+    }
+
+    const historicalMatches=data.historical_matches||[];
+    if(historicalMatches.length){
+      const heading=document.createElement('h3');
+      heading.textContent='Historical investor references';
+      const notice=document.createElement('p');
+      notice.className='muted';
+      notice.textContent='These dataset records are not registered Bridge accounts and cannot be contacted in a deal room.';
+      const cards=document.createElement('div');
+      cards.className='cards';
+      historicalMatches.forEach((match,index)=>{
+        const card=document.createElement('div');
+        card.className='card';
+        const title=document.createElement('b');
+        title.textContent=`${index+1}. ${match.name}`;
+        const details=document.createElement('p');
+        details.className='muted';
+        details.textContent=`Matched sector: ${match.matched_sector} · Investment range: $${Number(match.min_funding).toLocaleString()}–$${Number(match.max_funding).toLocaleString()} · ${match.typical_stage} · Match: ${(match.match_score*100).toFixed(1)}%`;
+        card.append(title,details);
+        cards.append(card);
+      });
+      target.append(heading,notice,cards);
+    }
+  }
   document.getElementById('matchForm').addEventListener('submit', async event => {
-    event.preventDefault(); const body=formDataObject(event.currentTarget); body.funding_required=Number(body.funding_required); body.team_size=1; body.founded_year=2026;
-    const response=await fetch('/api/match',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); const data=await response.json();
-    document.getElementById('matchResult').innerHTML=`<div class="cards">${data.matches.map((m,i)=>`<div class="card"><b>${i+1}. ${m.name}</b><br><span class="muted">${m.focus}</span><br>Match: ${(m.match_score*100).toFixed(1)}% · ${m.typical_stage}</div>`).join('')}</div>`;
+    event.preventDefault();
+    const form=event.currentTarget;
+    const body={
+      sector:form.elements.sector.value,
+      funding_required:Number(form.elements.funding_required.value),
+      idea_id:form.elements.idea_id.value?Number(form.elements.idea_id.value):undefined
+    };
+    const response=await fetch('/api/match',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${localStorage.getItem('bridge_token')}`},body:JSON.stringify(body)}); const data=await response.json();
+    if(!response.ok){document.getElementById('matchResult').textContent=apiErrorMessage(data.detail,'Unable to find investors.');return;}
+    renderInvestorMatches(document.getElementById('matchResult'),data);
   });
   document.getElementById('verifyForm').addEventListener('submit', async event => {
-    event.preventDefault(); const response=await fetch('/api/verify-document',{method:'POST',body:new FormData(event.currentTarget)}); const data=await response.json();
-    const checks=Object.entries(data.checks).map(([k,v])=>`<li>${k.replaceAll('_',' ')}: ${v?'Pass':'Review'}</li>`).join('');
-    document.getElementById('verifyResult').innerHTML=`<div class="score">${data.trust_score}/100</div><h3>${data.risk_level}</h3><ul>${checks}</ul><p class="muted">${data.notice}</p>`;
+    event.preventDefault(); const response=await fetch('/api/verify-document',{method:'POST',headers:{Authorization:`Bearer ${localStorage.getItem('bridge_token')}`},body:new FormData(event.currentTarget)}); const data=await response.json();
+    if(!response.ok){document.getElementById('verifyResult').textContent=apiErrorMessage(data.detail,'Unable to verify this document.');return;}
+    renderVerificationResult(document.getElementById('verifyResult'),data);
   });
-  async function loadMessages(){const r=await fetch('/api/deal-room/messages');const d=await r.json();document.getElementById('messages').innerHTML=d.messages.map(m=>`<div class="message"><b>${m.sender}:</b> ${m.text}</div>`).join('')||'<span class="muted">No messages yet.</span>';}
-  document.getElementById('chatForm').addEventListener('submit',async event=>{event.preventDefault();const b=formDataObject(event.currentTarget);await fetch('/api/deal-room/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});event.currentTarget.elements.text.value='';loadMessages();});
-  loadMessages();
+  async function loadSavedProfileDocument(){
+    const target=document.getElementById('savedProfileDocument');
+    if(!currentUser||!target)return;
+    const response=await fetch('/api/profile/document',{headers:{Authorization:`Bearer ${localStorage.getItem('bridge_token')}`}});
+    const data=await response.json();
+    target.querySelector('span').textContent=data.document
+      ? `Profile document: ${data.document.filename}`
+      : 'No profile document uploaded yet.';
+    document.getElementById('verifyProfileDocumentButton').style.display=data.document?'inline-block':'none';
+  }
+  function renderVerificationResult(target,data){
+    const checks=Object.entries(data.checks).map(([key,value])=>`<li>${key.replaceAll('_',' ')}: ${value?'Pass':'Review'}</li>`).join('');
+    target.innerHTML=`<div class="score">${data.trust_score}/100</div><h3>${data.risk_level} · ${data.verified_role} document</h3><ul>${checks}</ul><p class="muted">${data.notice}</p>`;
+  }
+  document.getElementById('verifyProfileDocumentButton').addEventListener('click',async()=>{
+    const response=await fetch('/api/verify-profile-document',{method:'POST',headers:{Authorization:`Bearer ${localStorage.getItem('bridge_token')}`}});
+    const data=await response.json();
+    if(!response.ok){document.getElementById('verifyResult').textContent=apiErrorMessage(data.detail,'Unable to verify your profile document.');return;}
+    renderVerificationResult(document.getElementById('verifyResult'),data);
+  });
+  document.getElementById('chatForm').addEventListener('submit',async event=>{
+    event.preventDefault();
+    const form=event.currentTarget;
+    if(!currentDealRoomId){
+      const counterpartId=Number(document.getElementById('dealContactSelect').value);
+      if(!counterpartId){
+        document.getElementById('dealRoomStatus').textContent='Select an account before sending a message.';
+        return;
+      }
+      if(!await openDealConversation(counterpartId)) return;
+    }
+    const roomId=currentDealRoomId;
+    const text=form.elements.text.value.trim();
+    if(!text) return;
+    let response;
+    try{
+      response=await fetch(`/api/deal-room/${roomId}/messages`,{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Authorization:`Bearer ${localStorage.getItem('bridge_token')}`},
+        body:JSON.stringify({text})
+      });
+    }catch(error){
+      console.error('Deal-room message request failed:',error);
+      document.getElementById('dealRoomStatus').textContent='Unable to send message. Check your connection and try again.';
+      return;
+    }
+    const data=await response.json();
+    if(!response.ok){
+      document.getElementById('dealRoomStatus').textContent=apiErrorMessage(data.detail,'Unable to send message.');
+      return;
+    }
+    form.elements.text.value='';
+    await loadDealRoomMessages();
+  });
 </script>
 </body>
 </html>

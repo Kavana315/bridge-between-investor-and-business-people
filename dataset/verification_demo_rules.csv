@@ -1,0 +1,7 @@
+role,check,keywords,weight,synthetic_example
+business,identity_terms,"pan|gst|cin|incorporation|business registration|company registration|business license",25,"Synthetic company registration certificate containing a GST reference."
+business,financial_terms,"revenue|balance|profit|financial|tax|audited|annual report",20,"Synthetic annual report with revenue, profit, and audited balance details."
+business,legal_terms,"agreement|contract|license|mou|legal|articles of association|certificate of incorporation",10,"Synthetic business agreement and articles of association."
+investor,identity_terms,"pan|passport|government id|identity|kyc|investor registration|accredited investor",25,"Synthetic investor KYC and identity document example."
+investor,financial_terms,"proof of funds|bank statement|portfolio|investment capital|financial|tax|assets|fund",20,"Synthetic proof-of-funds statement with portfolio and investment capital details."
+investor,legal_terms,"investment mandate|fund registration|limited partnership|subscription agreement|term sheet|accredited investor|investment agreement|legal",10,"Synthetic investment mandate and fund registration example."

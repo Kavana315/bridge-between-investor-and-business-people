@@ -1,12 +1,19 @@
 
+from pathlib import Path
+import sys
+
 from fastapi import FastAPI
 from pydantic import BaseModel
-import joblib, pandas as pd
 from sentence_transformers import SentenceTransformer
 from sklearn.metrics.pairwise import cosine_similarity
 
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from startup_idea_scoring import assess_startup_idea
+
 app = FastAPI(title="Bridge ML Service")
-model = joblib.load("startup_success_model.pkl")
 encoder = SentenceTransformer("all-MiniLM-L6-v2")
 
 class StartupInput(BaseModel):
@@ -25,9 +32,7 @@ def health():
 
 @app.post("/predict")
 def predict(data: StartupInput):
-    df = pd.DataFrame([data.dict()])
-    prob = model.predict_proba(df)[:, 1][0]
-    return {"success_probability": float(prob)}
+    return assess_startup_idea(data.problem_statement, data.solution)
 
 @app.post("/match")
 def match(data: MatchInput):

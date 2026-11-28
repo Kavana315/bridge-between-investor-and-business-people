@@ -5,3 +5,6 @@ __pycache__/
 app.db
 .env
 .streamlit/secrets.toml
+android-app/.gradle/
+android-app/**/build/
+android-app/local.properties
