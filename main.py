@@ -1,13 +1,15 @@
 from pathlib import Path
 from typing import Optional
 import hashlib
+import mimetypes
 import secrets
 import sqlite3
+from urllib.parse import quote
 
 import pandas as pd
 from fastapi import FastAPI, File, UploadFile, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, ValidationInfo, field_validator
 from text_validation import description_validation_error
 from verification import (
@@ -19,10 +21,14 @@ from deal_room import (
     add_deal_room_message,
     create_or_get_deal_room,
     dataset_deal_room_contacts,
+    create_deal_room_document_request,
+    get_deal_room_shared_document,
     init_deal_room_schema,
     list_deal_contacts,
+    list_deal_room_document_requests,
     list_deal_room_messages,
     list_deal_rooms,
+    respond_to_deal_room_document_request,
 )
 from business_matching import (
     rank_business_matches,
@@ -589,12 +595,14 @@ def match_businesses(
         connection.row_factory = sqlite3.Row
         rows = connection.execute("""
             SELECT u.id AS business_account_id, u.name, i.id AS idea_id,
-                   i.title AS business_idea_title,
-                   i.sector, i.funding_required AS funding_amount,
-                   i.problem_statement AS business_idea,
-                   i.solution AS business_solution
+                   COALESCE(i.title, 'Business profile') AS business_idea_title,
+                   COALESCE(i.sector, p.sector) AS sector,
+                   COALESCE(i.funding_required, p.funding_amount) AS funding_amount,
+                   COALESCE(i.problem_statement, p.business_idea, '') AS business_idea,
+                   COALESCE(i.solution, p.business_solution, '') AS business_solution
             FROM users u
-            JOIN business_ideas i ON i.user_id = u.id
+            JOIN profiles p ON p.user_id = u.id
+            LEFT JOIN business_ideas i ON i.user_id = u.id
             WHERE u.role = 'business'
             ORDER BY u.name, i.is_primary DESC, i.id
         """).fetchall()
@@ -603,7 +611,11 @@ def match_businesses(
     if investor_profile is None:
         raise HTTPException(status_code=400, detail="Complete your investor profile before matching businesses")
     registered_businesses = pd.DataFrame([{
-        "id": f"idea:{row['idea_id']}",
+        "id": (
+            f"idea:{row['idea_id']}"
+            if row["idea_id"] is not None
+            else f"profile:{row['business_account_id']}"
+        ),
         "business_account_id": row["business_account_id"],
         "idea_id": row["idea_id"],
         "name": row["name"],
@@ -618,9 +630,6 @@ def match_businesses(
         "source": "Registered business",
         "funding_type": "Funding requested",
     } for row in rows])
-    businesses = pd.concat(
-        [registered_businesses, funded_businesses], ignore_index=True
-    )
     selected_sector = sector or investor_profile["sector"]
     funding_limit = (
         float(available_funding)
@@ -628,13 +637,19 @@ def match_businesses(
         else float(investor_profile["funding_amount"])
     )
     try:
-        matches = rank_business_matches(businesses, selected_sector, funding_limit)
+        matches = rank_business_matches(
+            registered_businesses, selected_sector, funding_limit
+        )
+        historical_matches = rank_business_matches(
+            funded_businesses, selected_sector, funding_limit
+        )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     return {
         "sector": selected_sector,
         "available_funding": funding_limit,
         "matches": matches.to_dict(orient="records"),
+        "historical_matches": historical_matches.to_dict(orient="records"),
     }
 
 
@@ -649,7 +664,9 @@ def predict_selected_business(
     selected = next(
         (
             business
-            for business in match_result["matches"]
+            for business in (
+                match_result["matches"] + match_result["historical_matches"]
+            )
             if str(business["id"]) == request.business_id
         ),
         None,
@@ -658,6 +675,11 @@ def predict_selected_business(
         raise HTTPException(
             status_code=404,
             detail="Select a business from the current matching results before predicting",
+        )
+    if not (selected.get("business_idea") or selected.get("business_solution")):
+        raise HTTPException(
+            status_code=422,
+            detail="This business profile has not provided an idea to assess",
         )
 
     return {
@@ -761,3 +783,115 @@ def send_deal_room_message(
     if sent_message is None:
         raise HTTPException(status_code=404, detail="Deal room not found")
     return sent_message
+
+
+@app.get("/api/deal-room/{room_id}/documents")
+def deal_room_documents(
+    room_id: int,
+    authorization: Optional[str] = Header(default=None),
+):
+    user = authenticated_user(authorization)
+    requests = list_deal_room_document_requests(
+        DATABASE_PATH, room_id, user["id"]
+    )
+    if requests is None:
+        raise HTTPException(status_code=404, detail="Deal room not found")
+    return {"requests": requests}
+
+
+@app.post("/api/deal-room/{room_id}/document-requests")
+def request_deal_room_document(
+    room_id: int,
+    authorization: Optional[str] = Header(default=None),
+):
+    user = authenticated_user(authorization)
+    request_id = create_deal_room_document_request(
+        DATABASE_PATH, room_id, user["id"]
+    )
+    if request_id is None:
+        raise HTTPException(status_code=404, detail="Deal room not found")
+    return {"request_id": request_id, "status": "pending"}
+
+
+@app.post("/api/deal-room/{room_id}/document-requests/{request_id}/approve")
+async def approve_deal_room_document_request(
+    room_id: int,
+    request_id: int,
+    file: UploadFile = File(...),
+    authorization: Optional[str] = Header(default=None),
+):
+    user = authenticated_user(authorization)
+    requests = list_deal_room_document_requests(
+        DATABASE_PATH, room_id, user["id"]
+    )
+    request = next(
+        (item for item in requests or [] if item["request_id"] == request_id),
+        None,
+    )
+    if request is None or request["owner_id"] != user["id"] or request["status"] != "pending":
+        raise HTTPException(status_code=404, detail="Pending document request not found")
+
+    content = await file.read(MAX_DOCUMENT_SIZE + 1)
+    try:
+        filename = validate_document_upload(file.filename or "", content)
+        verification = verify_document_content(content, filename, user["role"])
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+    try:
+        status = respond_to_deal_room_document_request(
+            DATABASE_PATH,
+            room_id,
+            request_id,
+            user["id"],
+            "approve",
+            {
+                "filename": filename,
+                "content_type": mimetypes.guess_type(filename)[0] or "application/octet-stream",
+                "content": content,
+                "verification": verification,
+            },
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    if status is None:
+        raise HTTPException(status_code=404, detail="Pending document request not found")
+    return {"request_id": request_id, "status": status, **verification, "filename": filename}
+
+
+@app.post("/api/deal-room/{room_id}/document-requests/{request_id}/decline")
+def decline_deal_room_document_request(
+    room_id: int,
+    request_id: int,
+    authorization: Optional[str] = Header(default=None),
+):
+    user = authenticated_user(authorization)
+    status = respond_to_deal_room_document_request(
+        DATABASE_PATH, room_id, request_id, user["id"], "decline"
+    )
+    if status is None:
+        raise HTTPException(status_code=404, detail="Pending document request not found")
+    return {"request_id": request_id, "status": status}
+
+
+@app.get("/api/deal-room/{room_id}/documents/{request_id}/download")
+def download_deal_room_document(
+    room_id: int,
+    request_id: int,
+    authorization: Optional[str] = Header(default=None),
+):
+    user = authenticated_user(authorization)
+    document = get_deal_room_shared_document(
+        DATABASE_PATH, room_id, request_id, user["id"]
+    )
+    if document is None:
+        raise HTTPException(status_code=404, detail="Shared document not found")
+    return Response(
+        content=document["content"],
+        media_type=document["content_type"],
+        headers={
+            "Content-Disposition": (
+                f"attachment; filename*=UTF-8''{quote(document['filename'])}"
+            )
+        },
+    )

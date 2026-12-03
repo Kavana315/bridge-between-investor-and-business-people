@@ -1,4 +1,5 @@
 import sqlite3
+import json
 
 
 def init_deal_room_schema(connection):
@@ -25,6 +26,177 @@ def init_deal_room_schema(connection):
             FOREIGN KEY (sender_id) REFERENCES users(id)
         )
     """)
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS deal_room_document_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            room_id INTEGER NOT NULL,
+            requester_id INTEGER NOT NULL,
+            owner_id INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'approved', 'declined')),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (room_id) REFERENCES deal_rooms(id),
+            FOREIGN KEY (requester_id) REFERENCES users(id),
+            FOREIGN KEY (owner_id) REFERENCES users(id)
+        )
+    """)
+    connection.execute("""
+        CREATE UNIQUE INDEX IF NOT EXISTS one_pending_document_request_per_pair
+        ON deal_room_document_requests (room_id, requester_id, owner_id)
+        WHERE status = 'pending'
+    """)
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS deal_room_shared_documents (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            request_id INTEGER NOT NULL UNIQUE,
+            filename TEXT NOT NULL,
+            content_type TEXT NOT NULL,
+            content BLOB NOT NULL,
+            trust_score INTEGER NOT NULL,
+            risk_level TEXT NOT NULL,
+            checks_json TEXT NOT NULL,
+            notice TEXT NOT NULL,
+            shared_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (request_id) REFERENCES deal_room_document_requests(id)
+        )
+    """)
+
+
+def create_deal_room_document_request(database, room_id, requester_id):
+    with sqlite3.connect(database) as connection:
+        connection.row_factory = sqlite3.Row
+        connection.execute("BEGIN IMMEDIATE")
+        room = connection.execute("""
+            SELECT investor_id, business_id FROM deal_rooms
+            WHERE id = ? AND (investor_id = ? OR business_id = ?)
+        """, (room_id, requester_id, requester_id)).fetchone()
+        if room is None:
+            return None
+
+        owner_id = (
+            room["business_id"]
+            if requester_id == room["investor_id"]
+            else room["investor_id"]
+        )
+        pending = connection.execute("""
+            SELECT id FROM deal_room_document_requests
+            WHERE room_id = ? AND requester_id = ? AND owner_id = ?
+              AND status = 'pending'
+        """, (room_id, requester_id, owner_id)).fetchone()
+        if pending is not None:
+            return int(pending["id"])
+
+        cursor = connection.execute("""
+            INSERT INTO deal_room_document_requests
+                (room_id, requester_id, owner_id)
+            VALUES (?, ?, ?)
+        """, (room_id, requester_id, owner_id))
+        return int(cursor.lastrowid)
+
+
+def list_deal_room_document_requests(database, room_id, user_id):
+    with sqlite3.connect(database) as connection:
+        connection.row_factory = sqlite3.Row
+        room = connection.execute("""
+            SELECT id FROM deal_rooms
+            WHERE id = ? AND (investor_id = ? OR business_id = ?)
+        """, (room_id, user_id, user_id)).fetchone()
+        if room is None:
+            return None
+        rows = connection.execute("""
+            SELECT r.id AS request_id, r.room_id, r.requester_id, r.owner_id,
+                   r.status, r.created_at, r.updated_at,
+                   requester.name AS requester_name,
+                   requester.role AS requester_role,
+                   owner.name AS owner_name,
+                   owner.role AS owner_role,
+                   d.filename, d.content_type, d.trust_score, d.risk_level,
+                   d.checks_json, d.notice, d.shared_at
+            FROM deal_room_document_requests r
+            JOIN users requester ON requester.id = r.requester_id
+            JOIN users owner ON owner.id = r.owner_id
+            LEFT JOIN deal_room_shared_documents d ON d.request_id = r.id
+            WHERE r.room_id = ?
+            ORDER BY r.id DESC
+        """, (room_id,)).fetchall()
+    requests = []
+    for row in rows:
+        request = dict(row)
+        request["checks"] = json.loads(request.pop("checks_json")) if request["checks_json"] else None
+        requests.append(request)
+    return requests
+
+
+def respond_to_deal_room_document_request(
+    database,
+    room_id,
+    request_id,
+    owner_id,
+    decision,
+    document=None,
+):
+    if decision not in {"approve", "decline"}:
+        raise ValueError("Choose approve or decline")
+    if decision == "approve" and not document:
+        raise ValueError("Choose a document to share")
+
+    with sqlite3.connect(database) as connection:
+        connection.row_factory = sqlite3.Row
+        connection.execute("BEGIN IMMEDIATE")
+        request = connection.execute("""
+            SELECT id FROM deal_room_document_requests
+            WHERE id = ? AND room_id = ? AND owner_id = ? AND status = 'pending'
+        """, (request_id, room_id, owner_id)).fetchone()
+        if request is None:
+            return None
+
+        if decision == "approve":
+            verification = document["verification"]
+            connection.execute("""
+                INSERT INTO deal_room_shared_documents (
+                    request_id, filename, content_type, content, trust_score,
+                    risk_level, checks_json, notice
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                request_id,
+                document["filename"],
+                document["content_type"],
+                document["content"],
+                verification["trust_score"],
+                verification["risk_level"],
+                json.dumps(verification["checks"]),
+                verification["notice"],
+            ))
+            status = "approved"
+        else:
+            status = "declined"
+        connection.execute("""
+            UPDATE deal_room_document_requests
+            SET status = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+        """, (status, request_id))
+    return status
+
+
+def get_deal_room_shared_document(database, room_id, request_id, user_id):
+    with sqlite3.connect(database) as connection:
+        connection.row_factory = sqlite3.Row
+        row = connection.execute("""
+            SELECT d.filename, d.content_type, d.content,
+                   d.trust_score, d.risk_level, d.checks_json, d.notice,
+                   d.shared_at
+            FROM deal_room_shared_documents d
+            JOIN deal_room_document_requests r ON r.id = d.request_id
+            JOIN deal_rooms room ON room.id = r.room_id
+            WHERE r.id = ? AND r.room_id = ? AND r.status = 'approved'
+              AND (room.investor_id = ? OR room.business_id = ?)
+        """, (request_id, room_id, user_id, user_id)).fetchone()
+    if row is None:
+        return None
+    result = dict(row)
+    result["checks"] = json.loads(result.pop("checks_json"))
+    return result
 
 
 def list_deal_contacts(database, user):

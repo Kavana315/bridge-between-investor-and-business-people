@@ -1,5 +1,6 @@
 from pathlib import Path
 import hashlib
+import mimetypes
 import secrets
 import sqlite3
 
@@ -13,11 +14,15 @@ from verification import (
 from deal_room import (
     add_deal_room_message,
     create_or_get_deal_room,
+    create_deal_room_document_request,
     dataset_deal_room_contacts,
+    get_deal_room_shared_document,
     init_deal_room_schema,
     list_deal_contacts,
+    list_deal_room_document_requests,
     list_deal_room_messages,
     list_deal_rooms,
+    respond_to_deal_room_document_request,
 )
 from business_matching import (
     rank_business_matches,
@@ -238,6 +243,10 @@ def get_profile_document(user_id):
     return dict(row) if row else None
 
 
+def navigate_to_section(section):
+    st.session_state.bridge_section = section
+
+
 def save_profile(
     user_id,
     sector,
@@ -297,17 +306,23 @@ def load_business_matches(sector, available_funding):
         connection.row_factory = sqlite3.Row
         rows = connection.execute("""
             SELECT u.id AS business_account_id, u.name, i.id AS idea_id,
-                   i.title AS business_idea_title,
-                   i.sector, i.funding_required AS funding_amount,
-                   i.problem_statement AS business_idea,
-                   i.solution AS business_solution
+                   COALESCE(i.title, 'Business profile') AS business_idea_title,
+                   COALESCE(i.sector, p.sector) AS sector,
+                   COALESCE(i.funding_required, p.funding_amount) AS funding_amount,
+                   COALESCE(i.problem_statement, p.business_idea, '') AS business_idea,
+                   COALESCE(i.solution, p.business_solution, '') AS business_solution
             FROM users u
-            JOIN business_ideas i ON i.user_id = u.id
+            JOIN profiles p ON p.user_id = u.id
+            LEFT JOIN business_ideas i ON i.user_id = u.id
             WHERE u.role = 'business'
             ORDER BY u.name, i.is_primary DESC, i.id
         """).fetchall()
     registered_businesses = pd.DataFrame([{
-        "id": f"idea:{row['idea_id']}",
+        "id": (
+            f"idea:{row['idea_id']}"
+            if row["idea_id"] is not None
+            else f"profile:{row['business_account_id']}"
+        ),
         "business_account_id": row["business_account_id"],
         "idea_id": row["idea_id"],
         "name": row["name"],
@@ -321,58 +336,110 @@ def load_business_matches(sector, available_funding):
         "source": "Registered business",
         "funding_type": "Funding requested",
     } for row in rows])
-    businesses = pd.concat(
-        [registered_businesses, load_funded_businesses()], ignore_index=True
-    )
-    if businesses.empty:
-        return businesses
-    return rank_business_matches(businesses, sector, available_funding)
+    return {
+        "registered": rank_business_matches(
+            registered_businesses, sector, available_funding
+        ),
+        "historical": rank_business_matches(
+            load_funded_businesses(), sector, available_funding
+        ),
+    }
 
 
 if st.session_state.user is None:
-    logo_column, brand_column = st.columns([1, 12], vertical_alignment="center")
-    with logo_column:
-        st.image(LOGO_FILE, width=80, alt="Bridge connected-path logo")
-    with brand_column:
-        st.title("Bridge")
-        st.caption("Investor and business matching platform")
-    tab_login, tab_register = st.tabs(["Login", "Register"])
+    st.space("large")
+    left_gutter, auth_column, right_gutter = st.columns([1, 3.2, 1])
+    with auth_column:
+        with st.container(border=True):
+            brand_column, form_column = st.columns(
+                [0.9, 1.1], vertical_alignment="center"
+            )
+            with brand_column:
+                st.image(LOGO_FILE, width=88, alt="Bridge connected-path logo")
+                st.title("Bridge")
+                st.caption("Investor and business matching platform")
+                st.write(
+                    "A clearer path from a promising idea to the right "
+                    "investment conversation."
+                )
+                st.badge(
+                    "Built for business and investors",
+                    icon=":material/hub:",
+                    color="blue",
+                )
+                st.space("small")
+                st.caption("Explore matches · Assess ideas · Connect in deal rooms")
 
-    with tab_login:
-        with st.form("login_form"):
-            email = st.text_input("Email")
-            password = st.text_input("Password", type="password")
-            submitted = st.form_submit_button("Login", width="stretch")
-        if submitted:
-            user = login_user(email, password)
-            if user:
-                st.session_state.user = user
-                st.rerun()
-            else:
-                st.error("Invalid email or password")
+            with form_column:
+                auth_mode = st.pills(
+                    "Account access",
+                    options=["Login", "Register"],
+                    selection_mode="single",
+                    default="Login",
+                    required=True,
+                    key="auth_mode",
+                    label_visibility="collapsed",
+                    width="stretch",
+                )
+                st.subheader(
+                    "Welcome back" if auth_mode == "Login" else "Welcome to Bridge"
+                )
+                st.caption(
+                    "Sign in to continue to your workspace."
+                    if auth_mode == "Login"
+                    else "Create an account to start connecting."
+                )
 
-    with tab_register:
-        with st.form("register_form"):
-            name = st.text_input("Full name")
-            email = st.text_input("Email")
-            password = st.text_input("Password", type="password")
-            role = st.radio("Account type", ["Business", "Investor"], horizontal=True)
-            submitted = st.form_submit_button("Create account", width="stretch")
-        if submitted:
-            if len(name.strip()) < 2 or len(password) < 6:
-                st.error("Enter a name and a password with at least 6 characters")
-            else:
-                user = register_user(name, email, password, role.lower())
-                if user:
-                    st.session_state.user = user
-                    st.success("Account created")
-                    st.rerun()
+                if auth_mode == "Login":
+                    with st.form("login_form"):
+                        email = st.text_input("Email")
+                        password = st.text_input("Password", type="password")
+                        submitted = st.form_submit_button("Login", width="stretch")
+                    if submitted:
+                        user = login_user(email, password)
+                        if user:
+                            st.session_state.user = user
+                            st.rerun()
+                        else:
+                            st.error("Invalid email or password")
                 else:
-                    st.error("An account with this email already exists")
+                    with st.form("register_form"):
+                        name = st.text_input("Full name")
+                        email = st.text_input("Email")
+                        password = st.text_input("Password", type="password")
+                        role = st.radio(
+                            "Account type", ["Business", "Investor"], horizontal=True
+                        )
+                        submitted = st.form_submit_button(
+                            "Create account", width="stretch"
+                        )
+                    if submitted:
+                        if len(name.strip()) < 2 or len(password) < 6:
+                            st.error("Enter a name and a password with at least 6 characters")
+                        else:
+                            user = register_user(name, email, password, role.lower())
+                            if user:
+                                st.session_state.user = user
+                                st.success("Account created")
+                                st.rerun()
+                            else:
+                                st.error("An account with this email already exists")
     st.stop()
 
 user = st.session_state.user
 profile = get_profile(user["id"])
+
+if user["role"] == "investor":
+    default_match_sector = (
+        profile["sector"]
+        if profile and profile["sector"] in SECTORS
+        else SECTORS[0]
+    )
+    default_match_budget = int(profile["funding_amount"]) if profile else 1000000
+    if "business_match_sector" not in st.session_state:
+        st.session_state.business_match_sector = default_match_sector
+    if "business_match_budget" not in st.session_state:
+        st.session_state.business_match_budget = default_match_budget
 
 with st.sidebar:
     st.image(LOGO_FILE, width=64, alt="Bridge connected-path logo")
@@ -409,7 +476,6 @@ if profile is None or st.session_state.get("edit_profile", False):
         )
         business_idea = (profile["business_idea"] or "") if profile else ""
         business_solution = (profile["business_solution"] or "") if profile else ""
-        investment_interest = (profile["investment_interest"] or "") if profile else ""
         founded_year = None
         team_size = st.number_input(
             "Team size (1-10 members)",
@@ -418,11 +484,7 @@ if profile is None or st.session_state.get("edit_profile", False):
             value=int(profile["team_size"]) if profile else 1,
             step=1,
         )
-        if investor:
-            investment_interest = st.text_area(
-                "Investment interests", value=investment_interest
-            )
-        else:
+        if not investor:
             business_idea = st.text_area("Business idea / problem", value=business_idea)
             business_solution = st.text_area("Business solution", value=business_solution)
         if profile and profile["document_filename"]:
@@ -465,7 +527,7 @@ if profile is None or st.session_state.get("edit_profile", False):
             else:
                 save_profile(
                     user["id"], sector, funding_amount, business_idea,
-                    business_solution, investment_interest, int(team_size),
+                    business_solution, "", int(team_size),
                     founded_year, document_filename, document_content_type,
                     document_content,
                 )
@@ -522,31 +584,187 @@ if profile is None or st.session_state.get("edit_profile", False):
                     st.rerun()
     st.stop()
 
-st.title("Investor and business matching")
 investor = user["role"] == "investor"
+st.title("Bridge workspace", icon=":material/hub:")
+st.caption(
+    "Discover promising businesses and build investor relationships."
+    if investor
+    else "Shape your idea, find aligned investors, and build trusted relationships."
+)
 sections = (
     ["Dashboard", "Business matching", "Selected business assessment", "Business verification", "Deal room"]
     if investor else
     ["Dashboard", "Idea readiness assessment", "Investor matching", "Trust verification", "Deal room"]
 )
-page = st.segmented_control(
-    "Section",
-    sections,
-    default="Business matching" if investor else "Dashboard",
-    key="bridge_section",
-)
+section_icons = {
+    "Dashboard": ":material/dashboard:",
+    "Business matching": ":material/search:",
+    "Selected business assessment": ":material/query_stats:",
+    "Business verification": ":material/verified_user:",
+    "Idea readiness assessment": ":material/lightbulb:",
+    "Investor matching": ":material/troubleshoot:",
+    "Trust verification": ":material/verified_user:",
+    "Deal room": ":material/forum:",
+}
+with st.container(border=True):
+    navigation_label, navigation_pills = st.columns(
+        [1, 5], vertical_alignment="center"
+    )
+    with navigation_label:
+        st.caption("WORKSPACE")
+        st.write("Choose a section")
+    with navigation_pills:
+        page = st.pills(
+            "Workspace section",
+            options=sections,
+            format_func=lambda section: (
+                f"{section_icons[section]} {section}"
+            ),
+            selection_mode="single",
+            default="Business matching" if investor else "Dashboard",
+            required=True,
+            key="bridge_section",
+            label_visibility="collapsed",
+            width="stretch",
+            wrap=True,
+        )
 
 if page == "Dashboard":
-    st.write("Welcome to your Bridge workspace.")
-    left, right = st.columns(2)
-    with left:
-        st.metric("Account type", user["role"].capitalize())
-    with right:
-        st.metric("Preferred sector", profile["sector"])
+    role_label = "Investor" if investor else "Business"
+    with st.container(border=True):
+        hero_text, hero_logo = st.columns([5, 1], vertical_alignment="center")
+        with hero_text:
+            st.caption(f"YOUR {role_label.upper()} WORKSPACE")
+            st.header(
+                "Find the right opportunity"
+                if investor
+                else "Move your business idea forward",
+                divider="gray",
+            )
+            st.write(
+                "Explore registered business profiles, assess a selected idea, "
+                "and continue the conversation in a private deal room."
+                if investor
+                else "Assess your saved ideas, discover investors who fit your "
+                "sector and funding needs, and continue in a private deal room."
+            )
+        with hero_logo:
+            st.image(LOGO_FILE, width=88, alt="Bridge connected-path logo")
+
+    saved_ideas = [] if investor else list_business_ideas(DATABASE, user["id"])
+    open_rooms = list_deal_rooms(DATABASE, user["id"])
+    metrics = st.columns(4)
+    metrics[0].metric("Account", role_label)
+    metrics[1].metric("Preferred sector", profile["sector"])
+    metrics[2].metric(
+        "Available capital" if investor else "Funding target",
+        f"${profile['funding_amount']:,.0f}",
+    )
+    metrics[3].metric(
+        "Open deal rooms" if investor else "Saved business ideas",
+        len(open_rooms) if investor else len(saved_ideas),
+    )
+
+    st.subheader("Quick actions", icon=":material/bolt:")
+    actions = (
+        [
+            (
+                "Explore businesses",
+                "Compare registered businesses and dataset references by sector and available capital.",
+                "Business matching",
+                ":material/search:",
+            ),
+            (
+                "Assess a business",
+                "Review readiness factors for the business you selected from matching.",
+                "Selected business assessment",
+                ":material/query_stats:",
+            ),
+            (
+                "Open a deal room",
+                "Continue with a registered business and request documents with consent.",
+                "Deal room",
+                ":material/forum:",
+            ),
+        ]
+        if investor
+        else [
+            (
+                "Assess your idea",
+                "Choose one of your saved ideas and review its readiness factors.",
+                "Idea readiness assessment",
+                ":material/lightbulb:",
+            ),
+            (
+                "Find investors",
+                "Match your selected idea with registered investors by sector and funding.",
+                "Investor matching",
+                ":material/search:",
+            ),
+            (
+                "Open a deal room",
+                "Talk privately with a registered investor and share documents only after approval.",
+                "Deal room",
+                ":material/forum:",
+            ),
+        ]
+    )
+    action_columns = st.columns(3)
+    for column, (title, description, destination, icon) in zip(
+        action_columns, actions
+    ):
+        with column:
+            with st.container(border=True, height="stretch"):
+                st.subheader(title, icon=icon)
+                st.write(description)
+                st.button(
+                    "Open section",
+                    key=f"dashboard_action_{user['role']}_{destination}",
+                    on_click=navigate_to_section,
+                    args=(destination,),
+                    width="stretch",
+                )
+
+    with st.container(border=True):
+        st.subheader("Your profile at a glance", icon=":material/person:")
+        left, right = st.columns(2)
+        with left:
+            st.write(f"**Account:** {user['name']}")
+            st.write(f"**Sector:** {profile['sector']}")
+        with right:
+            if investor:
+                st.write("**Matching preference:** Sector and available funding")
+            else:
+                st.write(f"**Business ideas saved:** {len(saved_ideas)}")
+            st.write(
+                "**Profile document:** Uploaded"
+                if profile["document_filename"]
+                else "**Profile document:** Not uploaded"
+            )
+        st.caption(
+            "Document checks in this demo use keyword rules; an uploaded file "
+            "or score is not proof of identity or document authenticity."
+        )
 
 elif page == "Business matching":
     st.subheader("Business matches")
     st.caption("Matches use your selected sector and available funding. Historical funding announcements are not proof that a company is currently fundraising.")
+
+    def open_matched_business_room(account_id):
+        room_id = create_or_get_deal_room(DATABASE, user, int(account_id))
+        if room_id is None:
+            st.session_state.business_match_room_error = (
+                "Could not open a deal room with this business account."
+            )
+            return
+        st.session_state.deal_room_selection = room_id
+        st.session_state.deal_contact_option = f"account:{int(account_id)}"
+        st.session_state.pop("business_match_room_error", None)
+        st.session_state.bridge_section = "Deal room"
+
+    if st.session_state.get("business_match_room_error"):
+        st.error(st.session_state.business_match_room_error)
+
     if "business_match_sector" not in st.session_state:
         st.session_state.business_match_sector = profile["sector"]
     if "business_match_budget" not in st.session_state:
@@ -567,25 +785,57 @@ elif page == "Business matching":
     if not st.session_state.get("business_match_completed"):
         st.info("Choose your investment sector and available funding, then find matching businesses.")
     else:
-        businesses = load_business_matches(
+        matches = load_business_matches(
             st.session_state.business_match_sector,
             st.session_state.business_match_budget,
         )
-        if businesses.empty:
+        if matches["registered"].empty and matches["historical"].empty:
             st.info("No businesses match this sector and funding amount. Try adjusting either filter.")
         else:
-            for row in businesses.itertuples():
-                with st.container(border=True):
-                    st.write(f"**{row.name}**")
-                    location = row.location or "Location not provided"
-                    st.write(f"{row.source} · {location} · {row.sector} · {row.funding_type}: ${row.funding_amount:,.0f}{' · ' + row.stage if row.stage else ''} · Match: {row.match_score:.1%}")
-                    if getattr(row, "business_idea_title", None):
-                        st.write(f"**{row.business_idea_title}**")
-                    st.write(f"Business idea: {row.business_idea or 'Not provided in the available listing.'}")
-                    if st.button("Select for idea assessment", key=f"select_business_{row.id}", width="stretch"):
-                        st.session_state.selected_business_id = row.id
-                        st.session_state.selected_business_name = row.name
-                        st.success(f"{row.name} selected. Open Selected business assessment to evaluate it.")
+            if not matches["registered"].empty:
+                st.subheader("Registered business profiles")
+                for row in matches["registered"].itertuples():
+                    with st.container(border=True):
+                        st.write(f"**{row.name}**")
+                        st.write(f"{row.sector} · {row.funding_type}: ${row.funding_amount:,.0f} · Match: {row.match_score:.1%}")
+                        if row.business_idea_title:
+                            st.write(f"**{row.business_idea_title}**")
+                        st.write(f"Business idea: {row.business_idea or 'Not provided in the available listing.'}")
+                        st.button(
+                            "Open conversation",
+                            key=f"open_matched_business_{row.business_account_id}",
+                            on_click=open_matched_business_room,
+                            args=(row.business_account_id,),
+                            width="stretch",
+                        )
+                        has_idea = bool(row.business_idea or row.business_solution)
+                        if st.button(
+                            "Select for idea assessment",
+                            key=f"select_business_{row.id}",
+                            width="stretch",
+                            disabled=not has_idea,
+                        ):
+                            st.session_state.selected_business_id = row.id
+                            st.session_state.selected_business_name = row.name
+                            st.success(f"{row.name} selected. Open Selected business assessment to evaluate it.")
+
+            if not matches["historical"].empty:
+                st.subheader("Historical business references")
+                st.caption(
+                    "These are dataset records, not registered Bridge accounts."
+                )
+                for row in matches["historical"].itertuples():
+                    with st.container(border=True):
+                        st.write(f"**{row.name}**")
+                        location = row.location or "Location not provided"
+                        st.write(f"{location} · {row.sector} · {row.funding_type}: ${row.funding_amount:,.0f}{' · ' + row.stage if row.stage else ''} · Match: {row.match_score:.1%}")
+                        if getattr(row, "business_idea_title", None):
+                            st.write(f"**{row.business_idea_title}**")
+                        st.write(f"Business idea: {row.business_idea or 'Not provided in the available listing.'}")
+                        if st.button("Select for idea assessment", key=f"select_business_{row.id}", width="stretch"):
+                            st.session_state.selected_business_id = row.id
+                            st.session_state.selected_business_name = row.name
+                            st.success(f"{row.name} selected. Open Selected business assessment to evaluate it.")
 
 elif page in {"Idea readiness assessment", "Selected business assessment"}:
     st.subheader("Startup idea readiness")
@@ -594,9 +844,25 @@ elif page in {"Idea readiness assessment", "Selected business assessment"}:
             st.info("Run Business Matching first, then select a business to predict.")
         else:
             selected_id = st.session_state.get("selected_business_id")
-            businesses = load_business_matches(
-                st.session_state.business_match_sector,
-                st.session_state.business_match_budget,
+            default_match_sector = (
+                profile["sector"]
+                if profile and profile["sector"] in SECTORS
+                else SECTORS[0]
+            )
+            match_sector = st.session_state.get(
+                "business_match_sector", default_match_sector
+            )
+            match_budget = st.session_state.get(
+                "business_match_budget",
+                int(profile["funding_amount"]) if profile else 1000000,
+            )
+            matches = load_business_matches(
+                match_sector,
+                match_budget,
+            )
+            businesses = pd.concat(
+                [matches["registered"], matches["historical"]],
+                ignore_index=True,
             )
             selected_rows = businesses[businesses["id"] == selected_id]
             if selected_rows.empty:
@@ -807,6 +1073,12 @@ elif page == "Investor matching":
 elif page == "Deal room":
     st.subheader("Investor–business deal room")
     st.caption("Messages are shared only between the investor and business in each conversation.")
+    st.caption("Conversations opened by either participant are shared with both accounts.")
+    st.caption(
+        "Either participant may request a document. The document owner chooses "
+        "whether to share it. Keyword-based document scores are demo checks, not "
+        "identity or document authentication."
+    )
     contacts = list_deal_contacts(DATABASE, user)
     if user["role"] == "business":
         dataset_source = load_investors()
@@ -865,6 +1137,10 @@ elif page == "Deal room":
         st.info("No opposite-side accounts with completed profiles are available yet.")
 
     rooms = list_deal_rooms(DATABASE, user["id"])
+    if st.button("Refresh conversations", key="refresh_deal_rooms"):
+        rooms = list_deal_rooms(DATABASE, user["id"])
+        if rooms:
+            st.session_state.deal_room_selection = rooms[0]["room_id"]
     if rooms:
         room_ids = [room["room_id"] for room in rooms]
         if st.session_state.get("deal_room_selection") not in room_ids:
@@ -886,6 +1162,160 @@ elif page == "Deal room":
             with st.chat_message(message_role):
                 st.caption(f"{message['sender_name']} · {message['sender_role'].capitalize()}")
                 st.write(message["text"])
+
+        st.subheader("Documents for this conversation")
+        st.caption(
+            "Either participant can request a document. When you receive a "
+            "request, upload the requested file here and choose whether to share it."
+        )
+        st.button(
+            "Refresh document requests",
+            key=f"refresh_deal_documents_{selected_room_id}",
+        )
+        document_requests = list_deal_room_document_requests(
+            DATABASE, selected_room_id, user["id"]
+        )
+        if document_requests is None:
+            st.error("This conversation is no longer available.")
+        else:
+            outgoing_pending = any(
+                request["requester_id"] == user["id"]
+                and request["status"] == "pending"
+                for request in document_requests
+            )
+            if st.button(
+                f"Request a document from {rooms[room_ids.index(selected_room_id)]['counterpart_name']}",
+                key=f"request_deal_document_{selected_room_id}",
+                disabled=outgoing_pending,
+                width="stretch",
+            ):
+                request_id = create_deal_room_document_request(
+                    DATABASE, selected_room_id, user["id"]
+                )
+                if request_id is None:
+                    st.error("Could not request a document for this conversation.")
+                else:
+                    st.success("Document request sent to the other participant.")
+                    st.rerun()
+
+            if outgoing_pending:
+                st.info("Your document request is waiting for the other participant.")
+
+            for document_request in document_requests:
+                request_id = document_request["request_id"]
+                status = document_request["status"]
+                if status == "pending" and document_request["owner_id"] == user["id"]:
+                    with st.container(border=True):
+                        st.write(
+                            f"**{document_request['requester_name']}** requested "
+                            "a document. Upload it below to share it with them."
+                        )
+                        uploaded_document = st.file_uploader(
+                            "Upload requested document (PDF, TXT, or DOCX)",
+                            type=["pdf", "txt", "docx"],
+                            key=f"deal_room_document_{selected_room_id}_{request_id}",
+                            max_upload_size=10,
+                        )
+                        approve_column, decline_column = st.columns(2)
+                        if approve_column.button(
+                            "Share document and approve",
+                            key=f"approve_deal_document_{request_id}",
+                            disabled=uploaded_document is None,
+                            width="stretch",
+                        ):
+                            try:
+                                filename = validate_document_upload(
+                                    uploaded_document.name,
+                                    uploaded_document.getvalue(),
+                                )
+                                document_content = uploaded_document.getvalue()
+                                verification = verify_document_content(
+                                    document_content, filename, user["role"]
+                                )
+                                result = respond_to_deal_room_document_request(
+                                    DATABASE,
+                                    selected_room_id,
+                                    request_id,
+                                    user["id"],
+                                    "approve",
+                                    {
+                                        "filename": filename,
+                                        "content_type": (
+                                            mimetypes.guess_type(filename)[0]
+                                            or "application/octet-stream"
+                                        ),
+                                        "content": document_content,
+                                        "verification": verification,
+                                    },
+                                )
+                            except ValueError as error:
+                                st.error(str(error))
+                            else:
+                                if result is None:
+                                    st.error("This document request is no longer pending.")
+                                else:
+                                    st.success(
+                                        "Document shared. "
+                                        f"Demo verification score: "
+                                        f"{verification['trust_score']}/100."
+                                    )
+                                    st.rerun()
+                        if decline_column.button(
+                            "Decline request",
+                            key=f"decline_deal_document_{request_id}",
+                            width="stretch",
+                        ):
+                            result = respond_to_deal_room_document_request(
+                                DATABASE,
+                                selected_room_id,
+                                request_id,
+                                user["id"],
+                                "decline",
+                            )
+                            if result is None:
+                                st.error("This document request is no longer pending.")
+                            else:
+                                st.rerun()
+                elif status == "pending":
+                    st.info(
+                        f"Your document request to {document_request['owner_name']} "
+                        "is pending."
+                    )
+                elif status == "declined":
+                    st.caption(
+                        f"{document_request['owner_name']} declined the document request."
+                    )
+                elif status == "approved":
+                    with st.container(border=True):
+                        st.write(
+                            f"**Shared document:** {document_request['filename']} "
+                            f"· Shared by {document_request['owner_name']}"
+                        )
+                        st.metric(
+                            "Demo document check score",
+                            f"{document_request['trust_score']}/100",
+                        )
+                        st.caption(document_request["notice"])
+                        with st.expander("View document check results"):
+                            st.json(document_request["checks"])
+                        shared_document = get_deal_room_shared_document(
+                            DATABASE,
+                            selected_room_id,
+                            request_id,
+                            user["id"],
+                        )
+                        if shared_document is None:
+                            st.error("The shared document is no longer available.")
+                        else:
+                            st.download_button(
+                                "Download shared document",
+                                data=shared_document["content"],
+                                file_name=shared_document["filename"],
+                                mime=shared_document["content_type"],
+                                key=f"download_deal_document_{request_id}",
+                                width="stretch",
+                            )
+
         text = st.chat_input("Send a message to this account")
         if text:
             sent_message = add_deal_room_message(
