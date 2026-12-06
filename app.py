@@ -307,8 +307,7 @@ def load_business_matches(sector, available_funding):
         rows = connection.execute("""
             SELECT u.id AS business_account_id, u.name, i.id AS idea_id,
                    COALESCE(i.title, 'Business profile') AS business_idea_title,
-                   COALESCE(i.sector, p.sector) AS sector,
-                   COALESCE(i.funding_required, p.funding_amount) AS funding_amount,
+                   p.sector, p.funding_amount,
                    COALESCE(i.problem_statement, p.business_idea, '') AS business_idea,
                    COALESCE(i.solution, p.business_solution, '') AS business_solution
             FROM users u
@@ -336,14 +335,12 @@ def load_business_matches(sector, available_funding):
         "source": "Registered business",
         "funding_type": "Funding requested",
     } for row in rows])
-    return {
-        "registered": rank_business_matches(
-            registered_businesses, sector, available_funding
-        ),
-        "historical": rank_business_matches(
-            load_funded_businesses(), sector, available_funding
-        ),
-    }
+    return rank_business_matches(
+        registered_businesses,
+        sector,
+        available_funding,
+        limit=max(len(registered_businesses), 1),
+    )
 
 
 if st.session_state.user is None:
@@ -428,18 +425,6 @@ if st.session_state.user is None:
 
 user = st.session_state.user
 profile = get_profile(user["id"])
-
-if user["role"] == "investor":
-    default_match_sector = (
-        profile["sector"]
-        if profile and profile["sector"] in SECTORS
-        else SECTORS[0]
-    )
-    default_match_budget = int(profile["funding_amount"]) if profile else 1000000
-    if "business_match_sector" not in st.session_state:
-        st.session_state.business_match_sector = default_match_sector
-    if "business_match_budget" not in st.session_state:
-        st.session_state.business_match_budget = default_match_budget
 
 with st.sidebar:
     st.image(LOGO_FILE, width=64, alt="Bridge connected-path logo")
@@ -697,7 +682,7 @@ if page == "Dashboard":
             ),
             (
                 "Find investors",
-                "Match your selected idea with registered investors by sector and funding.",
+                "Match your saved profile with registered investors by sector and funding.",
                 "Investor matching",
                 ":material/search:",
             ),
@@ -748,8 +733,10 @@ if page == "Dashboard":
 
 elif page == "Business matching":
     st.subheader("Business matches")
-    st.caption("Matches use your selected sector and available funding. Historical funding announcements are not proof that a company is currently fundraising.")
-
+    st.info(
+        f"Matching preferences from your profile: {profile['sector']} · "
+        f"Available investment funding: ${profile['funding_amount']:,.0f}"
+    )
     def open_matched_business_room(account_id):
         room_id = create_or_get_deal_room(DATABASE, user, int(account_id))
         if room_id is None:
@@ -765,77 +752,51 @@ elif page == "Business matching":
     if st.session_state.get("business_match_room_error"):
         st.error(st.session_state.business_match_room_error)
 
-    if "business_match_sector" not in st.session_state:
-        st.session_state.business_match_sector = profile["sector"]
-    if "business_match_budget" not in st.session_state:
-        st.session_state.business_match_budget = int(profile["funding_amount"])
     with st.form("business_match_filter_form"):
-        st.selectbox("Sector", SECTORS, key="business_match_sector")
-        st.number_input(
-            "Available investment funding (USD)",
-            min_value=1,
-            step=100000,
-            key="business_match_budget",
+        find_businesses = st.form_submit_button(
+            "Find matching businesses", width="stretch"
         )
-        find_businesses = st.form_submit_button("Find matching businesses", width="stretch")
     if find_businesses:
         st.session_state.business_match_completed = True
         st.session_state.pop("selected_business_id", None)
         st.session_state.pop("selected_business_name", None)
     if not st.session_state.get("business_match_completed"):
-        st.info("Choose your investment sector and available funding, then find matching businesses.")
+        st.info("Find registered business profiles that fit your saved profile preferences.")
     else:
         matches = load_business_matches(
-            st.session_state.business_match_sector,
-            st.session_state.business_match_budget,
+            profile["sector"], float(profile["funding_amount"])
         )
-        if matches["registered"].empty and matches["historical"].empty:
-            st.info("No businesses match this sector and funding amount. Try adjusting either filter.")
+        if matches.empty:
+            st.info(
+                "No registered business profiles match your saved sector and "
+                "available funding. Update your profile preferences to change matches."
+            )
         else:
-            if not matches["registered"].empty:
-                st.subheader("Registered business profiles")
-                for row in matches["registered"].itertuples():
-                    with st.container(border=True):
-                        st.write(f"**{row.name}**")
-                        st.write(f"{row.sector} · {row.funding_type}: ${row.funding_amount:,.0f} · Match: {row.match_score:.1%}")
-                        if row.business_idea_title:
-                            st.write(f"**{row.business_idea_title}**")
-                        st.write(f"Business idea: {row.business_idea or 'Not provided in the available listing.'}")
-                        st.button(
-                            "Open conversation",
-                            key=f"open_matched_business_{row.business_account_id}",
-                            on_click=open_matched_business_room,
-                            args=(row.business_account_id,),
-                            width="stretch",
-                        )
-                        has_idea = bool(row.business_idea or row.business_solution)
-                        if st.button(
-                            "Select for idea assessment",
-                            key=f"select_business_{row.id}",
-                            width="stretch",
-                            disabled=not has_idea,
-                        ):
-                            st.session_state.selected_business_id = row.id
-                            st.session_state.selected_business_name = row.name
-                            st.success(f"{row.name} selected. Open Selected business assessment to evaluate it.")
-
-            if not matches["historical"].empty:
-                st.subheader("Historical business references")
-                st.caption(
-                    "These are dataset records, not registered Bridge accounts."
-                )
-                for row in matches["historical"].itertuples():
-                    with st.container(border=True):
-                        st.write(f"**{row.name}**")
-                        location = row.location or "Location not provided"
-                        st.write(f"{location} · {row.sector} · {row.funding_type}: ${row.funding_amount:,.0f}{' · ' + row.stage if row.stage else ''} · Match: {row.match_score:.1%}")
-                        if getattr(row, "business_idea_title", None):
-                            st.write(f"**{row.business_idea_title}**")
-                        st.write(f"Business idea: {row.business_idea or 'Not provided in the available listing.'}")
-                        if st.button("Select for idea assessment", key=f"select_business_{row.id}", width="stretch"):
-                            st.session_state.selected_business_id = row.id
-                            st.session_state.selected_business_name = row.name
-                            st.success(f"{row.name} selected. Open Selected business assessment to evaluate it.")
+            st.subheader("Registered businesses matching your preferences")
+            for row in matches.itertuples():
+                with st.container(border=True):
+                    st.write(f"**{row.name}**")
+                    st.write(f"{row.sector} · Funding requested: ${row.funding_amount:,.0f} · Match: {row.match_score:.1%}")
+                    if row.business_idea_title:
+                        st.write(f"**{row.business_idea_title}**")
+                    st.write(f"Business idea: {row.business_idea or 'Not provided in the available listing.'}")
+                    st.button(
+                        "Open conversation",
+                        key=f"open_matched_business_{row.id}",
+                        on_click=open_matched_business_room,
+                        args=(row.business_account_id,),
+                        width="stretch",
+                    )
+                    has_idea = bool(row.business_idea or row.business_solution)
+                    if st.button(
+                        "Select for idea assessment",
+                        key=f"select_business_{row.id}",
+                        width="stretch",
+                        disabled=not has_idea,
+                    ):
+                        st.session_state.selected_business_id = row.id
+                        st.session_state.selected_business_name = row.name
+                        st.success(f"{row.name} selected. Open Selected business assessment to evaluate it.")
 
 elif page in {"Idea readiness assessment", "Selected business assessment"}:
     st.subheader("Startup idea readiness")
@@ -844,27 +805,14 @@ elif page in {"Idea readiness assessment", "Selected business assessment"}:
             st.info("Run Business Matching first, then select a business to predict.")
         else:
             selected_id = st.session_state.get("selected_business_id")
-            default_match_sector = (
-                profile["sector"]
-                if profile and profile["sector"] in SECTORS
-                else SECTORS[0]
+            businesses = load_business_matches(
+                profile["sector"], float(profile["funding_amount"])
             )
-            match_sector = st.session_state.get(
-                "business_match_sector", default_match_sector
+            selected_rows = (
+                businesses[businesses["id"] == selected_id]
+                if not businesses.empty
+                else businesses
             )
-            match_budget = st.session_state.get(
-                "business_match_budget",
-                int(profile["funding_amount"]) if profile else 1000000,
-            )
-            matches = load_business_matches(
-                match_sector,
-                match_budget,
-            )
-            businesses = pd.concat(
-                [matches["registered"], matches["historical"]],
-                ignore_index=True,
-            )
-            selected_rows = businesses[businesses["id"] == selected_id]
             if selected_rows.empty:
                 st.info("Select a business from Business Matching before running its prediction.")
             else:
@@ -964,14 +912,16 @@ elif page in {"Business verification", "Trust verification"}:
 
 elif page == "Investor matching":
     st.subheader("Investor matches")
+    st.info(
+        f"Matching preferences from your profile: {profile['sector']} · "
+        f"Funding required: ${profile['funding_amount']:,.0f}"
+    )
     ideas = list_business_ideas(DATABASE, user["id"])
     selected_idea_id = None
-    if not ideas:
-        st.info("Save a business idea in your profile before matching investors.")
-    else:
-        with st.form("matching_form"):
+    with st.form("matching_form"):
+        if ideas:
             selected_idea_id = st.selectbox(
-                "Choose which idea to match",
+                "Business idea context (matches still use your profile)",
                 [idea["id"] for idea in ideas],
                 format_func=lambda idea_id: next(
                     f"{idea['title']} · {idea['sector']} · "
@@ -980,35 +930,38 @@ elif page == "Investor matching":
                 ),
                 key="matching_business_idea_id",
             )
-            submitted = st.form_submit_button("Find investors", width="stretch")
-        selected_idea = next(
-            idea for idea in ideas if idea["id"] == selected_idea_id
+        submitted = st.form_submit_button("Find matching investors", width="stretch")
+    selected_idea = next(
+        (idea for idea in ideas if idea["id"] == selected_idea_id),
+        None,
+    )
+    if selected_idea:
+        st.caption(
+            f"Idea context: {selected_idea['title']}. Matching uses the sector "
+            f"and funding saved in your profile ({profile['sector']} · "
+            f"${profile['funding_amount']:,.0f})."
         )
-        with st.container(border=True):
-            st.write(f"**Business idea:** {selected_idea['title']}")
-            st.write(f"**Problem:** {selected_idea['problem_statement']}")
-            st.write(f"**Funding required:** ${selected_idea['funding_required']:,.0f}")
-        if submitted:
-            try:
-                registered_matches = rank_investor_matches(
-                    registered_investor_candidates(list_deal_contacts(DATABASE, user)),
-                    selected_idea["sector"],
-                    selected_idea["funding_required"],
-                )
-                historical_matches = rank_investor_matches(
-                    load_investors(),
-                    selected_idea["sector"],
-                    selected_idea["funding_required"],
-                )
-                st.session_state.investor_match_results = {
-                    "idea_id": selected_idea_id,
-                    "registered": registered_matches.to_dict(orient="records"),
-                    "historical": historical_matches.to_dict(orient="records"),
-                }
-                st.session_state.pop("investor_match_room_error", None)
-            except ValueError as error:
-                st.session_state.pop("investor_match_results", None)
-                st.error(str(error))
+    if submitted:
+        try:
+            registered_investors = registered_investor_candidates(
+                list_deal_contacts(DATABASE, user)
+            )
+            registered_matches = rank_investor_matches(
+                registered_investors,
+                profile["sector"],
+                float(profile["funding_amount"]),
+                limit=max(len(registered_investors), 1),
+            )
+            st.session_state.investor_match_results = {
+                "sector": profile["sector"],
+                "funding_amount": float(profile["funding_amount"]),
+                "idea_id": selected_idea_id,
+                "registered": registered_matches.to_dict(orient="records"),
+            }
+            st.session_state.pop("investor_match_room_error", None)
+        except ValueError as error:
+            st.session_state.pop("investor_match_results", None)
+            st.error(str(error))
 
     def open_matched_investor_room(account_id):
         room_id = create_or_get_deal_room(DATABASE, user, int(account_id))
@@ -1026,10 +979,14 @@ elif page == "Investor matching":
         st.error(st.session_state.investor_match_room_error)
 
     match_results = st.session_state.get("investor_match_results")
-    if match_results and match_results.get("idea_id") != selected_idea_id:
+    if match_results and (
+        match_results.get("sector") != profile["sector"]
+        or match_results.get("funding_amount") != float(profile["funding_amount"])
+        or match_results.get("idea_id") != selected_idea_id
+    ):
         match_results = None
     if match_results is None:
-        st.info("Find investors for the selected idea to see registered accounts you can contact.")
+        st.info("Find registered investors that fit your saved profile preferences.")
     else:
         if not match_results["registered"]:
             st.info(
@@ -1038,7 +995,7 @@ elif page == "Investor matching":
                 "completed profile that fits these criteria."
             )
         else:
-            st.subheader("Registered investors")
+            st.subheader("Registered investors matching your preferences")
             for index, row in enumerate(match_results["registered"], 1):
                 with st.container(border=True):
                     st.write(
@@ -1054,21 +1011,6 @@ elif page == "Investor matching":
                         args=(row["account_id"],),
                         width="stretch",
                     )
-
-        if match_results["historical"]:
-            st.subheader("Historical investor references")
-            st.caption(
-                "These are dataset records, not registered Bridge accounts, "
-                "so they cannot be contacted in a deal room."
-            )
-            for index, row in enumerate(match_results["historical"], 1):
-                st.container(border=True).write(
-                    f"**{index}. {row['name']}**  \n"
-                    f"Matched sector: {row['matched_sector']}  \n"
-                    f"Investment range: ${row['min_funding']:,.0f}–"
-                    f"${row['max_funding']:,.0f}  \n"
-                    f"Match: {row['match_score']:.1%} · {row['typical_stage']}"
-                )
 
 elif page == "Deal room":
     st.subheader("Investor–business deal room")
@@ -1165,8 +1107,9 @@ elif page == "Deal room":
 
         st.subheader("Documents for this conversation")
         st.caption(
-            "Either participant can request a document. When you receive a "
-            "request, upload the requested file here and choose whether to share it."
+            "Either participant can request a document. If someone requests one "
+            "from you, open this same conversation and upload it below. Only the "
+            "document owner can upload and choose to share it."
         )
         st.button(
             "Refresh document requests",
@@ -1198,9 +1141,6 @@ elif page == "Deal room":
                     st.success("Document request sent to the other participant.")
                     st.rerun()
 
-            if outgoing_pending:
-                st.info("Your document request is waiting for the other participant.")
-
             for document_request in document_requests:
                 request_id = document_request["request_id"]
                 status = document_request["status"]
@@ -1208,7 +1148,8 @@ elif page == "Deal room":
                     with st.container(border=True):
                         st.write(
                             f"**{document_request['requester_name']}** requested "
-                            "a document. Upload it below to share it with them."
+                            "a document. Upload the requested file here, then choose "
+                            "'Share document and approve' to send it in this conversation."
                         )
                         uploaded_document = st.file_uploader(
                             "Upload requested document (PDF, TXT, or DOCX)",
@@ -1278,8 +1219,9 @@ elif page == "Deal room":
                                 st.rerun()
                 elif status == "pending":
                     st.info(
-                        f"Your document request to {document_request['owner_name']} "
-                        "is pending."
+                        f"Waiting for {document_request['owner_name']} to upload "
+                        "the requested document. They must open this same conversation "
+                        "and upload the file in this section."
                     )
                 elif status == "declined":
                     st.caption(

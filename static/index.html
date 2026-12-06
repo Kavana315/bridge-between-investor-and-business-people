@@ -114,10 +114,8 @@
 
   <section id="match" class="panel">
     <form id="matchForm">
-      <label id="businessMatchIdeaLabel" style="display:none">Choose which idea to match<select name="idea_id"></select></label>
-      <label>Sector<select name="sector"><option>SaaS</option><option>FinTech</option><option>HealthTech</option><option>EdTech</option><option>AgriTech</option><option>E-commerce</option><option>AI/ML</option></select></label>
-      <label>Funding required (USD)<input name="funding_required" type="number" min="1" value="1000000" required></label>
-      <button class="primary" type="submit">Find matching investors</button>
+      <label id="businessMatchIdeaLabel" style="display:none">Choose business idea context (matches use your profile)<select name="idea_id"></select></label>
+      <button class="primary" type="submit">Find registered investors using my profile</button>
     </form>
     <div id="businessMatchSummary" class="result" style="display:none;grid-column:1/-1"></div>
     <div class="result" id="matchResult"><span class="muted">Find matching investors to open a private deal room with a registered account.</span></div>
@@ -142,7 +140,7 @@
       <form id="chatForm"><label>Message<input name="text" placeholder="Open a conversation before sending" required disabled></label><button class="primary" type="submit" disabled>Send</button></form>
       <section id="dealRoomDocuments" class="result" style="margin-top:16px">
         <h3>Documents for this conversation</h3>
-        <p id="dealRoomDocumentNotice" class="muted">Either participant may request a document. When you receive a request, upload the requested file here and choose whether to share it. Keyword-based scores are demo checks, not document or identity authentication.</p>
+        <p id="dealRoomDocumentNotice" class="muted">Either participant may request a document. When someone requests one from you, open this conversation, upload the requested file here, and choose whether to share it. Keyword-based scores are demo checks, not document or identity authentication.</p>
         <button id="requestDealRoomDocumentButton" class="primary" type="button" disabled>Request a document</button>
         <button id="refreshDealRoomDocumentsButton" type="button" disabled>Refresh document requests</button>
         <div id="dealRoomDocumentRequests" class="cards" style="margin-top:12px"></div>
@@ -205,12 +203,13 @@
   function populateBusinessIdeaSelectors(){
     const predictionSelect=document.querySelector('#businessPredictionIdeaLabel select');
     const matchSelect=document.querySelector('#businessMatchIdeaLabel select');
-    for(const select of [predictionSelect,matchSelect]){
-      select.replaceChildren();
-      businessIdeas.forEach(idea=>{
-        select.add(new Option(`${idea.title} · ${idea.sector} · $${Number(idea.funding_required).toLocaleString()}`,idea.id));
-      });
-    }
+    predictionSelect.replaceChildren();
+    matchSelect.replaceChildren();
+    businessIdeas.forEach(idea=>{
+      const label=`${idea.title} · ${idea.sector} · $${Number(idea.funding_required).toLocaleString()}`;
+      predictionSelect.add(new Option(label,idea.id));
+      matchSelect.add(new Option(label,idea.id));
+    });
     const primary=getPrimaryBusinessIdea();
     if(primary){
       predictionSelect.value=String(primary.id);
@@ -218,8 +217,6 @@
       applyBusinessIdeaToPrediction(primary);
       document.getElementById('businessPredictionIdeaLabel').style.display='grid';
       document.getElementById('businessMatchIdeaLabel').style.display='grid';
-      document.getElementById('matchForm').elements.sector.value=primary.sector;
-      document.getElementById('matchForm').elements.funding_required.value=primary.funding_required;
     }else{
       document.getElementById('businessPredictionIdeaLabel').style.display='none';
       document.getElementById('businessMatchIdeaLabel').style.display='none';
@@ -261,21 +258,16 @@
     target.replaceChildren();
     if(!profile){target.style.display='none';return;}
     target.style.display='block';
+    const heading=document.createElement('h3'); heading.textContent='Matching preferences from your profile';
+    const sector=document.createElement('p'); sector.textContent=`Sector: ${profile.sector}`;
+    const funding=document.createElement('p'); funding.textContent=`Funding required: $${Number(profile.funding_amount).toLocaleString()}`;
     const matchingForm=document.getElementById('matchForm');
     const selectedIdea=businessIdeas.find(
       idea=>String(idea.id)===matchingForm.elements.idea_id.value
     )||getPrimaryBusinessIdea();
-    if(selectedIdea){
-      matchingForm.elements.sector.value=selectedIdea.sector;
-      matchingForm.elements.funding_required.value=selectedIdea.funding_required;
-    }else{
-      matchingForm.elements.sector.value=profile.sector;
-      matchingForm.elements.funding_required.value=profile.funding_amount;
-    }
-    const heading=document.createElement('h3'); heading.textContent='Your business details';
-    const idea=document.createElement('p'); idea.textContent=`Business idea: ${selectedIdea?selectedIdea.title:profile.business_idea||'Not provided'}`;
-    const funding=document.createElement('p'); funding.textContent=`Funding required: $${Number(selectedIdea?selectedIdea.funding_required:profile.funding_amount).toLocaleString()}`;
-    target.append(heading,idea,funding);
+    const idea=document.createElement('p');
+    idea.textContent=`Idea context: ${selectedIdea?selectedIdea.title:'Business profile'}`;
+    target.append(heading,sector,funding,idea);
   }
   async function showApp(user){
     currentUser=user;
@@ -382,11 +374,6 @@
       document.getElementById('selectedBusinessPredictButton').style.display='none';
       document.getElementById('selectedBusinessInfo').textContent='Choose a business from Business Matching before assessing its idea.';
       document.getElementById('predictResult').textContent='Idea readiness assessment will appear here.';
-      const filters=document.getElementById('investorMatchFilterForm');
-      if(filters){
-        filters.elements.sector.value=data.sector;
-        filters.elements.available_funding.value=data.funding_amount;
-      }
       document.querySelector('.tab[data-panel="match"]').click();
     }else{
       prefillBusinessPrediction(data);
@@ -463,15 +450,9 @@
     const idea=businessIdeas.find(item=>String(item.id)===event.currentTarget.value);
     applyBusinessIdeaToPrediction(idea);
   });
-  document.querySelector('#businessMatchIdeaLabel select').addEventListener('change',event=>{
-    const idea=businessIdeas.find(item=>String(item.id)===event.currentTarget.value);
-    if(!idea)return;
-    const form=document.getElementById('matchForm');
-    form.elements.sector.value=idea.sector;
-    form.elements.funding_required.value=idea.funding_required;
+  document.querySelector('#businessMatchIdeaLabel select').addEventListener('change',()=>{
     renderBusinessMatchSummary(currentProfile);
   });
-
   document.querySelectorAll('.tab').forEach(button => button.addEventListener('click', () => {
     document.querySelectorAll('.tab,.panel').forEach(el => el.classList.remove('active'));
     button.classList.add('active'); document.getElementById(button.dataset.panel).classList.add('active');
@@ -524,8 +505,7 @@
   document.getElementById('selectedBusinessPredictButton').addEventListener('click',async()=>{
     const button=document.getElementById('selectedBusinessPredictButton');
     const result=document.getElementById('predictResult');
-    const filters=document.getElementById('investorMatchFilterForm');
-    if(!selectedBusiness||!filters){
+    if(!selectedBusiness||!currentProfile){
       result.textContent='Select a business from Business Matching first.';
       return;
     }
@@ -535,11 +515,7 @@
       const response=await fetch('/api/predict-selected-business',{
         method:'POST',
         headers:{'Content-Type':'application/json',Authorization:`Bearer ${localStorage.getItem('bridge_token')}`},
-        body:JSON.stringify({
-          business_id:String(selectedBusiness.id),
-          sector:filters.elements.sector.value,
-          available_funding:Number(filters.elements.available_funding.value)
-        })
+        body:JSON.stringify({business_id:String(selectedBusiness.id)})
       });
       const data=await response.json();
       if(!response.ok){
@@ -560,18 +536,11 @@
     let filterForm=document.getElementById('investorMatchFilterForm');
     if(!filterForm){
       const notice=document.createElement('p'); notice.className='muted';
-      notice.textContent='Matches use your selected sector and available funding. Historical funding announcements are not proof that a company is currently fundraising.';
+      notice.textContent='Only registered business accounts that fit your saved profile preferences are shown.';
       filterForm=document.createElement('form'); filterForm.id='investorMatchFilterForm'; filterForm.style.cssText='display:grid;gap:12px;margin:12px 0';
-      const sectorLabel=document.createElement('label'); sectorLabel.textContent='Investment sector';
-      const sectorSelect=document.createElement('select'); sectorSelect.name='sector'; sectorSelect.required=true;
-      ['FinTech','HealthTech','EdTech','AgriTech','SaaS','E-commerce','AI/ML'].forEach(sector=>sectorSelect.add(new Option(sector,sector)));
-      sectorSelect.value=currentProfile&&currentProfile.sector?currentProfile.sector:'FinTech';
-      sectorLabel.append(sectorSelect);
-      const fundingLabel=document.createElement('label'); fundingLabel.textContent='Available investment funding (USD)';
-      const fundingInput=document.createElement('input'); fundingInput.name='available_funding'; fundingInput.type='number'; fundingInput.min='1'; fundingInput.step='1'; fundingInput.required=true;
-      fundingInput.value=currentProfile&&currentProfile.funding_amount?currentProfile.funding_amount:'1000000'; fundingLabel.append(fundingInput);
-      const searchButton=document.createElement('button'); searchButton.className='primary'; searchButton.type='submit'; searchButton.textContent='Find matching businesses';
-      filterForm.append(sectorLabel,fundingLabel,searchButton);
+      const preferenceSummary=document.createElement('p'); preferenceSummary.id='investorMatchProfileSummary'; preferenceSummary.className='muted';
+      const searchButton=document.createElement('button'); searchButton.className='primary'; searchButton.type='submit'; searchButton.textContent='Find registered businesses';
+      filterForm.append(preferenceSummary,searchButton);
       const results=document.createElement('div'); results.id='investorMatchResults';
       target.replaceChildren(notice,filterForm,results);
       filterForm.addEventListener('submit',event=>{
@@ -583,43 +552,33 @@
         searchBusinessMatches();
       });
     }
+    const preferenceSummary=document.getElementById('investorMatchProfileSummary');
+    if(currentProfile&&preferenceSummary){
+      preferenceSummary.textContent=`Matching preferences from your profile: ${currentProfile.sector} · Available investment funding: $${Number(currentProfile.funding_amount).toLocaleString()}`;
+    }
     if(matchSearchCompleted) await searchBusinessMatches();
-    else document.getElementById('investorMatchResults').textContent='Choose your sector and available funding, then find matching businesses.';
+    else document.getElementById('investorMatchResults').textContent='Find registered business accounts that match your profile sector and available funding.';
   }
   async function searchBusinessMatches(){
-    const form=document.getElementById('investorMatchFilterForm');
     const results=document.getElementById('investorMatchResults');
-    if(!form||!results) return;
-    const params=new URLSearchParams({
-      sector:form.elements.sector.value,
-      available_funding:form.elements.available_funding.value
-    });
-    results.textContent='Finding businesses that fit your selected sector and funding…';
-    const response=await fetch(`/api/business-match?${params}`,{headers:{Authorization:`Bearer ${localStorage.getItem('bridge_token')}`}});
+    if(!currentProfile||!results) return;
+    results.textContent='Finding registered businesses that fit your profile…';
+    const response=await fetch('/api/business-match',{headers:{Authorization:`Bearer ${localStorage.getItem('bridge_token')}`}});
     const data=await response.json();
     if(!response.ok){results.textContent=apiErrorMessage(data.detail,'Unable to find business matches.');return;}
     const registeredMatches=data.matches||[];
-    const historicalMatches=data.historical_matches||[];
-    if(!registeredMatches.length&&!historicalMatches.length){results.textContent='No businesses match this sector and funding amount. Adjust the filters and try again.';return;}
+    if(!registeredMatches.length){results.textContent='No registered business accounts match your saved profile sector and available funding. Update your profile preferences to change matches.';return;}
     results.replaceChildren();
-    const renderBusinessGroup=(matches,title,referenceOnly)=>{
-      if(!matches.length) return;
-      const heading=document.createElement('h3'); heading.textContent=title;
-      results.append(heading);
-      if(referenceOnly){
-        const notice=document.createElement('p'); notice.className='muted';
-        notice.textContent='These dataset records are not registered Bridge accounts.';
-        results.append(notice);
-      }
-      const cards=document.createElement('div'); cards.className='cards';
-      matches.forEach((business,index)=>{
+    const heading=document.createElement('h3');
+    heading.textContent='Registered businesses matching your preferences';
+    const cards=document.createElement('div'); cards.className='cards';
+    registeredMatches.forEach((business,index)=>{
         const card=document.createElement('div'); card.className='card';
         const name=document.createElement('b'); name.textContent=`${index+1}. ${business.name}`;
         const details=document.createElement('p'); details.className='muted';
-        const location=business.location||'Location not provided';
-        details.textContent=`${business.source} · ${location} · ${business.sector} · ${business.funding_type}: $${Number(business.funding_amount).toLocaleString()}${business.stage?' · '+business.stage:''} · Match: ${(business.match_score*100).toFixed(1)}%`;
+        details.textContent=`${business.sector} · Funding requested: $${Number(business.funding_amount).toLocaleString()} · Match: ${(business.match_score*100).toFixed(1)}%`;
         const idea=document.createElement('p'); idea.textContent=`${business.business_idea_title?business.business_idea_title+': ':''}${business.business_idea||'Not provided in the available listing.'}`;
-        if(!referenceOnly&&business.business_account_id){
+        if(business.business_account_id){
           const conversationButton=document.createElement('button');
           conversationButton.className='primary';
           conversationButton.type='button';
@@ -642,18 +601,18 @@
         button.disabled=!hasIdea;
         if(hasIdea) button.addEventListener('click',()=>showPredictionForBusiness(business));
         card.append(name,details,idea,button); cards.append(card);
-      });
-      results.append(cards);
-    };
-    renderBusinessGroup(registeredMatches,'Registered business profiles',false);
-    renderBusinessGroup(historicalMatches,'Historical business references',true);
+    });
+    results.append(heading,cards);
   }
   async function loadDealRoomData(){
     if(!currentUser) return;
     await loadDealContacts();
     await loadDealRooms(currentDealRoomId);
     if(dealRoomRefreshTimer) clearInterval(dealRoomRefreshTimer);
-    dealRoomRefreshTimer=setInterval(()=>loadDealRooms(currentDealRoomId,false),5000);
+    dealRoomRefreshTimer=setInterval(async()=>{
+      await loadDealRooms(currentDealRoomId,false);
+      await loadDealRoomDocuments();
+    },5000);
   }
   async function loadDealContacts(){
     const select=document.getElementById('dealContactSelect');
@@ -828,7 +787,7 @@
     );
     requestButton.disabled=outgoingPending;
     requestButton.textContent=outgoingPending?'Document requested':'Request a document';
-    notice.textContent=`Request a document from ${currentDealRoomCounterpart}. The other participant must approve and upload it before it is shared.`;
+    notice.textContent=`Request a document from ${currentDealRoomCounterpart}. If you receive a request, upload the file in this conversation and choose Share document. Only the document owner can upload it.`;
 
     if(!requests.length){
       const empty=document.createElement('p');
@@ -926,7 +885,7 @@
       }else if(request.status==='pending'){
         const pending=document.createElement('p');
         pending.className='muted';
-        pending.textContent='Waiting for the document owner to approve and upload a file.';
+        pending.textContent=`Waiting for ${request.owner_name} to upload the requested document. They must open this same conversation; the upload option is shown only to the document owner.`;
         card.append(pending);
       }else if(request.status==='approved'){
         const score=document.createElement('p');
@@ -1072,16 +1031,23 @@
   });
   function renderInvestorMatches(target,data){
     target.replaceChildren();
+    const preferences=data.preferences||currentProfile;
+    if(preferences){
+      const summary=document.createElement('p');
+      summary.className='muted';
+      summary.textContent=`Matching preferences from your profile: ${preferences.sector} · Funding required: $${Number(preferences.funding_required??preferences.funding_amount).toLocaleString()}`;
+      target.append(summary);
+    }
     if(data.idea){
-      const selectedIdea=document.createElement('p');
-      selectedIdea.className='muted';
-      selectedIdea.textContent=`Matching investors for: ${data.idea.title} · ${data.idea.sector} · $${Number(data.idea.funding_required).toLocaleString()}`;
-      target.append(selectedIdea);
+      const context=document.createElement('p');
+      context.className='muted';
+      context.textContent=`Selected idea context: ${data.idea.title}. Match eligibility still uses your profile preferences.`;
+      target.append(context);
     }
     const registeredMatches=data.matches||[];
     if(registeredMatches.length){
       const heading=document.createElement('h3');
-      heading.textContent='Registered investors';
+      heading.textContent='Registered investors matching your profile';
       const cards=document.createElement('div');
       cards.className='cards';
       registeredMatches.forEach((match,index)=>{
@@ -1117,36 +1083,14 @@
       target.append(empty);
     }
 
-    const historicalMatches=data.historical_matches||[];
-    if(historicalMatches.length){
-      const heading=document.createElement('h3');
-      heading.textContent='Historical investor references';
-      const notice=document.createElement('p');
-      notice.className='muted';
-      notice.textContent='These dataset records are not registered Bridge accounts and cannot be contacted in a deal room.';
-      const cards=document.createElement('div');
-      cards.className='cards';
-      historicalMatches.forEach((match,index)=>{
-        const card=document.createElement('div');
-        card.className='card';
-        const title=document.createElement('b');
-        title.textContent=`${index+1}. ${match.name}`;
-        const details=document.createElement('p');
-        details.className='muted';
-        details.textContent=`Matched sector: ${match.matched_sector} · Investment range: $${Number(match.min_funding).toLocaleString()}–$${Number(match.max_funding).toLocaleString()} · ${match.typical_stage} · Match: ${(match.match_score*100).toFixed(1)}%`;
-        card.append(title,details);
-        cards.append(card);
-      });
-      target.append(heading,notice,cards);
-    }
   }
   document.getElementById('matchForm').addEventListener('submit', async event => {
     event.preventDefault();
     const form=event.currentTarget;
     const body={
-      sector:form.elements.sector.value,
-      funding_required:Number(form.elements.funding_required.value),
-      idea_id:form.elements.idea_id.value?Number(form.elements.idea_id.value):undefined
+      idea_id:form.elements.idea_id.value
+        ?Number(form.elements.idea_id.value)
+        :undefined
     };
     const response=await fetch('/api/match',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${localStorage.getItem('bridge_token')}`},body:JSON.stringify(body)}); const data=await response.json();
     if(!response.ok){document.getElementById('matchResult').textContent=apiErrorMessage(data.detail,'Unable to find investors.');return;}

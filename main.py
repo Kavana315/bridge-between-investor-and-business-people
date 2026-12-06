@@ -147,13 +147,13 @@ class EntrepreneurProfile(BaseModel):
 
 class SelectedBusinessPredictionRequest(BaseModel):
     business_id: str = Field(min_length=1)
-    sector: str
-    available_funding: float = Field(gt=0)
+    sector: Optional[str] = None
+    available_funding: Optional[float] = Field(default=None, gt=0)
 
 
 class InvestorMatchRequest(BaseModel):
-    sector: str
-    funding_required: float = Field(gt=0)
+    sector: Optional[str] = None
+    funding_required: Optional[float] = Field(default=None, gt=0)
     idea_id: Optional[int] = Field(default=None, gt=0)
 
 
@@ -543,9 +543,10 @@ def match(
     if user["role"] != "business":
         raise HTTPException(status_code=403, detail="Investor matching is for business accounts")
 
+    profile = get_profile_for_user(user["id"])
+    selected_sector = profile["sector"]
+    selected_funding = float(profile["funding_amount"])
     selected_idea = None
-    selected_sector = request.sector
-    selected_funding = request.funding_required
     if request.idea_id is not None:
         selected_idea = next(
             (
@@ -560,24 +561,26 @@ def match(
                 status_code=404,
                 detail="Choose one of your saved business ideas",
             )
-        selected_sector = selected_idea["sector"]
-        selected_funding = selected_idea["funding_required"]
 
     try:
+        registered_candidates = registered_investor_candidates(
+            list_deal_contacts(DATABASE_PATH, user)
+        )
         registered_matches = rank_investor_matches(
-            registered_investor_candidates(list_deal_contacts(DATABASE_PATH, user)),
+            registered_candidates,
             selected_sector,
             selected_funding,
-        )
-        historical_matches = rank_investor_matches(
-            investors, selected_sector, selected_funding
+            limit=max(len(registered_candidates), 1),
         )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     return {
         "idea": selected_idea,
+        "preferences": {
+            "sector": selected_sector,
+            "funding_required": selected_funding,
+        },
         "matches": registered_matches.to_dict(orient="records"),
-        "historical_matches": historical_matches.to_dict(orient="records"),
     }
 
 
@@ -596,8 +599,7 @@ def match_businesses(
         rows = connection.execute("""
             SELECT u.id AS business_account_id, u.name, i.id AS idea_id,
                    COALESCE(i.title, 'Business profile') AS business_idea_title,
-                   COALESCE(i.sector, p.sector) AS sector,
-                   COALESCE(i.funding_required, p.funding_amount) AS funding_amount,
+                   p.sector, p.funding_amount,
                    COALESCE(i.problem_statement, p.business_idea, '') AS business_idea,
                    COALESCE(i.solution, p.business_solution, '') AS business_solution
             FROM users u
@@ -630,18 +632,14 @@ def match_businesses(
         "source": "Registered business",
         "funding_type": "Funding requested",
     } for row in rows])
-    selected_sector = sector or investor_profile["sector"]
-    funding_limit = (
-        float(available_funding)
-        if available_funding is not None
-        else float(investor_profile["funding_amount"])
-    )
+    selected_sector = investor_profile["sector"]
+    funding_limit = float(investor_profile["funding_amount"])
     try:
         matches = rank_business_matches(
-            registered_businesses, selected_sector, funding_limit
-        )
-        historical_matches = rank_business_matches(
-            funded_businesses, selected_sector, funding_limit
+            registered_businesses,
+            selected_sector,
+            funding_limit,
+            limit=max(len(registered_businesses), 1),
         )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
@@ -649,7 +647,6 @@ def match_businesses(
         "sector": selected_sector,
         "available_funding": funding_limit,
         "matches": matches.to_dict(orient="records"),
-        "historical_matches": historical_matches.to_dict(orient="records"),
     }
 
 
@@ -658,15 +655,11 @@ def predict_selected_business(
     request: SelectedBusinessPredictionRequest,
     authorization: Optional[str] = Header(default=None),
 ):
-    match_result = match_businesses(
-        authorization, request.sector, request.available_funding
-    )
+    match_result = match_businesses(authorization)
     selected = next(
         (
             business
-            for business in (
-                match_result["matches"] + match_result["historical_matches"]
-            )
+            for business in match_result["matches"]
             if str(business["id"]) == request.business_id
         ),
         None,
