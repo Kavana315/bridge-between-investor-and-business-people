@@ -1,5 +1,7 @@
+import io
 import sqlite3
 
+from PIL import Image
 from fastapi.testclient import TestClient
 
 import main
@@ -39,11 +41,16 @@ def test_new_conversation_and_messages_are_visible_to_both_participants(
             [
                 (1, "Investor", "investor@example.test", "unused", "investor"),
                 (2, "Business", "business@example.test", "unused", "business"),
+                (3, "Other business", "other@example.test", "unused", "business"),
             ],
         )
         connection.executemany(
             "INSERT INTO profiles (user_id, sector, funding_amount) VALUES (?, ?, ?)",
-            [(1, "SaaS", 500_000), (2, "SaaS", 250_000)],
+            [
+                (1, "SaaS", 500_000),
+                (2, "SaaS", 250_000),
+                (3, "SaaS", 300_000),
+            ],
         )
 
     investor_token = "shared-room-investor-test"
@@ -66,6 +73,9 @@ def test_new_conversation_and_messages_are_visible_to_both_participants(
             assert client.get(
                 "/api/deal-room", headers=business_headers
             ).json()["rooms"] == []
+            assert client.get(
+                "/api/deal-room/contacts", headers=business_headers
+            ).json()["contacts"] == []
 
             opened = client.post(
                 "/api/deal-room",
@@ -74,6 +84,10 @@ def test_new_conversation_and_messages_are_visible_to_both_participants(
             )
             assert opened.status_code == 200
             room_id = opened.json()["room_id"]
+            contacts = client.get(
+                "/api/deal-room/contacts", headers=investor_headers
+            ).json()["contacts"]
+            assert [contact["id"] for contact in contacts] == [2]
 
             sent = client.post(
                 f"/api/deal-room/{room_id}/messages",
@@ -275,6 +289,53 @@ def test_business_can_receive_document_shared_by_investor_owner(
             )
             assert download.status_code == 200
             assert download.content == document_text.encode()
+    finally:
+        main.sessions.pop(business_token, None)
+        main.sessions.pop(investor_token, None)
+
+
+def test_requested_image_document_can_be_uploaded_and_shared_in_the_room(
+    tmp_path, monkeypatch
+):
+    database = tmp_path / "investor-shared-image.db"
+    monkeypatch.setattr(main, "DATABASE_PATH", database)
+    main.init_database()
+    room_id = create_document_test_room(database)
+    business_token = "business-image-document-receive-test"
+    investor_token = "investor-image-document-share-test"
+    main.sessions[business_token] = {"id": 2, "role": "business", "name": "Business"}
+    main.sessions[investor_token] = {"id": 1, "role": "investor", "name": "Investor"}
+    image_buffer = io.BytesIO()
+    Image.new("RGB", (1, 1), color="white").save(image_buffer, format="PNG")
+    image_content = image_buffer.getvalue()
+
+    try:
+        with TestClient(main.app) as client:
+            business_headers = {"Authorization": f"Bearer {business_token}"}
+            investor_headers = {"Authorization": f"Bearer {investor_token}"}
+            request = client.post(
+                f"/api/deal-room/{room_id}/document-requests",
+                headers=business_headers,
+            )
+            assert request.status_code == 200
+            request_id = request.json()["request_id"]
+
+            approved = client.post(
+                f"/api/deal-room/{room_id}/document-requests/{request_id}/approve",
+                headers=investor_headers,
+                files={"file": ("investor-id.png", image_content, "image/png")},
+            )
+            assert approved.status_code == 200
+            assert approved.json()["filename"] == "investor-id.png"
+            assert "not OCR-checked" in approved.json()["notice"]
+
+            download = client.get(
+                f"/api/deal-room/{room_id}/documents/{request_id}/download",
+                headers=business_headers,
+            )
+            assert download.status_code == 200
+            assert download.headers["content-type"] == "image/png"
+            assert download.content == image_content
     finally:
         main.sessions.pop(business_token, None)
         main.sessions.pop(investor_token, None)

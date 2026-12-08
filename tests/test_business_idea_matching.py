@@ -182,7 +182,7 @@ class BusinessIdeaMatchingTests(unittest.TestCase):
             matches = main.match_businesses(authorization)
             self.assertEqual(
                 [business["id"] for business in matches["matches"]],
-                ["profile:4", "profile:10"],
+                ["profile:10", "profile:4"],
             )
             with self.assertRaises(main.HTTPException) as context:
                 main.predict_selected_business(
@@ -238,10 +238,10 @@ class BusinessIdeaMatchingTests(unittest.TestCase):
                 f"Bearer {self.token}",
             )
 
-        self.assertEqual(len(result["matches"]), 8)
+        self.assertEqual(len(result["matches"]), 9)
         self.assertEqual(
             {match["account_id"] for match in result["matches"]},
-            {2, *range(10, 17)},
+            {2, *range(10, 18)},
         )
 
     def test_investor_matching_returns_all_registered_businesses_matching_preferences(self):
@@ -283,11 +283,11 @@ class BusinessIdeaMatchingTests(unittest.TestCase):
         with patch("sqlite3.connect", return_value=self.connection):
             result = main.match_businesses(f"Bearer {self.investor_token}")
 
-        self.assertEqual(len(result["matches"]), 12)
+        self.assertEqual(len(result["matches"]), 13)
         self.assertEqual(result["available_funding"], 2_000_000)
         self.assertEqual(
             {business["business_account_id"] for business in result["matches"]},
-            {4, *range(10, 21)},
+            {4, *range(10, 22)},
         )
 
     def test_business_matching_returns_only_registered_profile_matches(self):

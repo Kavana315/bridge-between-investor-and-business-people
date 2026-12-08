@@ -10,6 +10,12 @@ _FILLER_WORDS = {
 _KEYBOARD_SEQUENCES = ("qwerty", "asdf", "zxcv", "poiuy", "lkjh", "mnbv")
 
 
+def account_name_validation_error(value: str) -> Optional[str]:
+    if not any(vowel in value.casefold() for vowel in "aeiou"):
+        return "Enter a valid account name containing at least one vowel (A, E, I, O, or U)."
+    return None
+
+
 def description_validation_error(value: str, label: str) -> Optional[str]:
     words = re.findall(r"[a-z]+", value.lower())
     descriptive_words = {

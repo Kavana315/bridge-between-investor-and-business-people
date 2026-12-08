@@ -11,7 +11,7 @@ from fastapi import FastAPI, File, UploadFile, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, ValidationInfo, field_validator
-from text_validation import description_validation_error
+from text_validation import account_name_validation_error, description_validation_error
 from verification import (
     MAX_DOCUMENT_SIZE,
     validate_document_upload,
@@ -20,7 +20,6 @@ from verification import (
 from deal_room import (
     add_deal_room_message,
     create_or_get_deal_room,
-    dataset_deal_room_contacts,
     create_deal_room_document_request,
     get_deal_room_shared_document,
     init_deal_room_schema,
@@ -170,6 +169,15 @@ class RegisterRequest(BaseModel):
     email: str = Field(min_length=5)
     password: str = Field(min_length=6)
     role: str
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        value = value.strip()
+        error = account_name_validation_error(value)
+        if error:
+            raise ValueError(error)
+        return value
 
 
 class LoginRequest(BaseModel):
@@ -718,13 +726,18 @@ async def verify_document(
 @app.get("/api/deal-room/contacts")
 def deal_room_contacts(authorization: Optional[str] = Header(default=None)):
     user = authenticated_user(authorization)
-    dataset = investors if user["role"] == "business" else funded_businesses
-    dataset_role = "investor" if user["role"] == "business" else "business"
+    rooms = list_deal_rooms(DATABASE_PATH, user["id"])
     return {
-        "contacts": list_deal_contacts(DATABASE_PATH, user),
-        "dataset_profiles": dataset_deal_room_contacts(
-            dataset.to_dict(orient="records"), dataset_role
-        ),
+        "contacts": [
+            {
+                "id": room["counterpart_id"],
+                "name": room["counterpart_name"],
+                "role": room["counterpart_role"],
+                "sector": room["sector"],
+            }
+            for room in rooms
+        ],
+        "dataset_profiles": [],
     }
 
 

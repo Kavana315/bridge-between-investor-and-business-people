@@ -2,7 +2,13 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 
-from business_matching import rank_investor_matches, registered_investor_candidates
+import pandas as pd
+
+from business_matching import (
+    rank_business_matches,
+    rank_investor_matches,
+    registered_investor_candidates,
+)
 from deal_room import (
     create_or_get_deal_room,
     dataset_deal_room_contacts,
@@ -13,6 +19,39 @@ from deal_room import (
 
 
 class RegisteredInvestorDealRoomTests(unittest.TestCase):
+    def test_new_sectors_match_businesses_and_investors(self):
+        sector_aliases = {
+            "FoodTech": "Food technology",
+            "Transportation": "Mobility",
+            "Real Estate": "PropTech",
+        }
+
+        for sector, candidate_sector in sector_aliases.items():
+            with self.subTest(sector=sector, role="business"):
+                businesses = pd.DataFrame([{
+                    "name": "Registered business",
+                    "sector": candidate_sector,
+                    "funding_amount": 100_000,
+                }])
+                matches = rank_business_matches(
+                    businesses, sector, available_funding=200_000
+                )
+                self.assertEqual(len(matches), 1)
+
+            with self.subTest(sector=sector, role="investor"):
+                investors = pd.DataFrame([{
+                    "name": "Registered investor",
+                    "sector": candidate_sector,
+                    "focus": "",
+                    "all_sectors": "",
+                    "min_funding": 0,
+                    "max_funding": 200_000,
+                }])
+                matches = rank_investor_matches(
+                    investors, sector, funding_required=100_000
+                )
+                self.assertEqual(len(matches), 1)
+
     def test_dataset_profiles_are_reference_only_contacts(self):
         profiles = dataset_deal_room_contacts(
             [{"id": "sample-fund", "name": "Sample Fund", "sector": "AgriTech"}],

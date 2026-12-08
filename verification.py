@@ -8,7 +8,10 @@ ROOT = Path(__file__).resolve().parent
 RULES_PATH = ROOT / "dataset" / "verification_demo_rules.csv"
 ROLES = {"business", "investor"}
 CHECKS = {"identity_terms", "financial_terms", "legal_terms"}
-SUPPORTED_DOCUMENT_EXTENSIONS = {".pdf", ".txt", ".docx"}
+IMAGE_DOCUMENT_EXTENSIONS = {
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff",
+}
+SUPPORTED_DOCUMENT_EXTENSIONS = {".pdf", ".txt", ".docx"} | IMAGE_DOCUMENT_EXTENSIONS
 MAX_DOCUMENT_SIZE = 10_000_000
 
 
@@ -43,17 +46,45 @@ def validate_document_upload(filename: str, content: bytes) -> str:
     filename = str(filename or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
     if not filename or filename in {".", ".."}:
         raise ValueError("Choose a document with a valid filename")
-    if Path(filename).suffix.lower() not in SUPPORTED_DOCUMENT_EXTENSIONS:
-        raise ValueError("Upload a PDF, TXT, or DOCX document")
+    suffix = Path(filename).suffix.lower()
+    if suffix not in SUPPORTED_DOCUMENT_EXTENSIONS:
+        raise ValueError("Upload a PDF, TXT, DOCX, or supported image file")
     if not content:
         raise ValueError("The uploaded document is empty")
     if len(content) > MAX_DOCUMENT_SIZE:
         raise ValueError("Documents must be 10 MB or smaller")
+    if suffix in IMAGE_DOCUMENT_EXTENSIONS and not _has_image_signature(content, suffix):
+        raise ValueError("The uploaded image file is invalid or does not match its extension")
     return filename
+
+
+def _has_image_signature(content: bytes, suffix: str) -> bool:
+    from PIL import Image, UnidentifiedImageError
+
+    expected_format = {
+        ".png": "PNG",
+        ".jpg": "JPEG",
+        ".jpeg": "JPEG",
+        ".gif": "GIF",
+        ".webp": "WEBP",
+        ".bmp": "BMP",
+        ".tif": "TIFF",
+        ".tiff": "TIFF",
+    }[suffix]
+    try:
+        with Image.open(BytesIO(content)) as image:
+            if image.format != expected_format or image.width * image.height > 20_000_000:
+                return False
+            image.verify()
+    except (Image.DecompressionBombError, OSError, SyntaxError, UnidentifiedImageError):
+        return False
+    return True
 
 
 def _extract_searchable_text(content: bytes, filename: str) -> str:
     suffix = Path(filename).suffix.lower()
+    if suffix in IMAGE_DOCUMENT_EXTENSIONS:
+        return ""
     if suffix == ".pdf":
         from pypdf import PdfReader
         from pypdf.errors import PdfReadError
@@ -84,6 +115,7 @@ def verify_document_content(content: bytes, filename: str, role: str):
         raise ValueError(f"Unsupported verification role: {role}")
 
     role_rules = VERIFICATION_RULES[role]
+    is_image = Path(filename).suffix.lower() in IMAGE_DOCUMENT_EXTENSIONS
     searchable_text = _extract_searchable_text(content, filename).lower()
     filename = filename.lower()
     checks = {
@@ -94,7 +126,7 @@ def verify_document_content(content: bytes, filename: str, role: str):
 
     for check, rule in role_rules.items():
         found = any(
-            keyword in searchable_text or keyword in filename
+            keyword in searchable_text or (not is_image and keyword in filename)
             for keyword in rule["keywords"]
         )
         checks[check] = found
@@ -107,5 +139,10 @@ def verify_document_content(content: bytes, filename: str, role: str):
         "risk_level": "High trust" if score >= 75 else "Review required" if score >= 50 else "Low trust",
         "checks": checks,
         "verified_role": role,
-        "notice": "Synthetic demo checks only; these keyword rules do not authenticate documents or verify identity.",
+        "notice": (
+            "Image file shared successfully. Image contents are not OCR-checked; "
+            "the demo score does not verify the document or authenticate identity."
+            if is_image
+            else "Synthetic demo checks only; these keyword rules do not authenticate documents or verify identity."
+        ),
     }

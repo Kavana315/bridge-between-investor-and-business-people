@@ -6,7 +6,7 @@ import sqlite3
 
 import pandas as pd
 import streamlit as st
-from text_validation import description_validation_error
+from text_validation import account_name_validation_error, description_validation_error
 from verification import (
     validate_document_upload,
     verify_document_content,
@@ -15,7 +15,6 @@ from deal_room import (
     add_deal_room_message,
     create_or_get_deal_room,
     create_deal_room_document_request,
-    dataset_deal_room_contacts,
     get_deal_room_shared_document,
     init_deal_room_schema,
     list_deal_contacts,
@@ -41,7 +40,15 @@ ROOT = Path(__file__).resolve().parent
 DATABASE = ROOT / "app.db"
 LOGO_FILE = ROOT / "static" / "bridge-logo.svg"
 FUNDING_DATA = ROOT / "Investor–Business Matching dataset" / "ai_startup_funding_sample.csv"
-SECTORS = ["FinTech", "HealthTech", "EdTech", "AgriTech", "SaaS", "E-commerce", "AI/ML"]
+SECTORS = [
+    "FinTech",
+    "HealthTech",
+    "EdTech",
+    "AgriTech",
+    "FoodTech",
+    "Transportation",
+    "Real Estate",
+]
 
 st.set_page_config(page_title="Bridge", page_icon=":material/hub:", layout="wide")
 
@@ -188,6 +195,9 @@ if "user" not in st.session_state:
 
 
 def register_user(name, email, password, role):
+    error = account_name_validation_error(name.strip())
+    if error:
+        raise ValueError(error)
     try:
         with sqlite3.connect(DATABASE) as connection:
             cursor = connection.execute(
@@ -411,8 +421,11 @@ if st.session_state.user is None:
                             "Create account", width="stretch"
                         )
                     if submitted:
+                        name_error = account_name_validation_error(name.strip())
                         if len(name.strip()) < 2 or len(password) < 6:
                             st.error("Enter a name and a password with at least 6 characters")
+                        elif name_error:
+                            st.error(name_error)
                         else:
                             user = register_user(name, email, password, role.lower())
                             if user:
@@ -472,20 +485,6 @@ if profile is None or st.session_state.get("edit_profile", False):
         if not investor:
             business_idea = st.text_area("Business idea / problem", value=business_idea)
             business_solution = st.text_area("Business solution", value=business_solution)
-        if profile and profile["document_filename"]:
-            st.caption(
-                f"Current document: {profile['document_filename']}. "
-                "Upload another file to replace it."
-            )
-        profile_document = st.file_uploader(
-            "Upload your verification document (PDF, TXT, or DOCX)",
-            type=["pdf", "txt", "docx"],
-            key=f"profile_document_{user['id']}",
-        )
-        st.caption(
-            "Use synthetic/sample files only. Documents are stored in the local database, "
-            "and checks are keyword-based demos, not identity verification."
-        )
         submitted = st.form_submit_button("Save profile", width="stretch")
     if submitted:
         errors = [] if investor else [
@@ -497,28 +496,13 @@ if profile is None or st.session_state.get("edit_profile", False):
             for error in errors:
                 st.error(error)
         else:
-            document_filename = None
-            document_content_type = None
-            document_content = None
-            try:
-                if profile_document is not None:
-                    document_content = profile_document.getvalue()
-                    document_filename = validate_document_upload(
-                        profile_document.name, document_content
-                    )
-                    document_content_type = profile_document.type
-            except ValueError as error:
-                st.error(str(error))
-            else:
-                save_profile(
-                    user["id"], sector, funding_amount, business_idea,
-                    business_solution, "", int(team_size),
-                    founded_year, document_filename, document_content_type,
-                    document_content,
-                )
-                st.session_state.edit_profile = False
-                st.success("Profile saved")
-                st.rerun()
+            save_profile(
+                user["id"], sector, funding_amount, business_idea,
+                business_solution, "", int(team_size), founded_year,
+            )
+            st.session_state.edit_profile = False
+            st.success("Profile saved")
+            st.rerun()
     if not investor:
         if profile is None:
             st.info("Save your first business profile before adding more ideas.")
@@ -745,7 +729,6 @@ elif page == "Business matching":
             )
             return
         st.session_state.deal_room_selection = room_id
-        st.session_state.deal_contact_option = f"account:{int(account_id)}"
         st.session_state.pop("business_match_room_error", None)
         st.session_state.bridge_section = "Deal room"
 
@@ -971,7 +954,6 @@ elif page == "Investor matching":
             )
             return
         st.session_state.deal_room_selection = room_id
-        st.session_state.deal_contact_option = f"account:{int(account_id)}"
         st.session_state.pop("investor_match_room_error", None)
         st.session_state.bridge_section = "Deal room"
 
@@ -1021,63 +1003,6 @@ elif page == "Deal room":
         "whether to share it. Keyword-based document scores are demo checks, not "
         "identity or document authentication."
     )
-    contacts = list_deal_contacts(DATABASE, user)
-    if user["role"] == "business":
-        dataset_source = load_investors()
-        dataset_role = "investor"
-    else:
-        dataset_source = load_funded_businesses()
-        dataset_role = "business"
-    dataset_contacts = dataset_deal_room_contacts(
-        dataset_source.to_dict(orient="records"), dataset_role
-    )
-    contacts_by_option = {
-        f"account:{contact['id']}": contact for contact in contacts
-    }
-    dataset_by_option = {
-        profile["id"]: profile for profile in dataset_contacts
-    }
-    contact_options = [*contacts_by_option, *dataset_by_option]
-
-    def format_contact_option(option):
-        if option in contacts_by_option:
-            contact = contacts_by_option[option]
-            return f"{contact['name']} · {contact['sector']}"
-        profile = dataset_by_option[option]
-        return (
-            f"{profile['name']} · {profile['role']} · {profile['sector']} "
-            "· dataset reference only"
-        )
-
-    if contact_options:
-        contact = st.selectbox(
-            "Start or open a conversation",
-            contact_options,
-            format_func=format_contact_option,
-            key="deal_contact_option",
-        )
-        selected_contact = contacts_by_option.get(contact)
-        if selected_contact is None:
-            st.caption(
-                "Dataset profiles are reference-only. They are not registered "
-                "participants and cannot receive or reply to messages."
-            )
-        if st.button(
-            "Open conversation",
-            disabled=selected_contact is None,
-            width="stretch",
-        ):
-            room_id = create_or_get_deal_room(
-                DATABASE, user, selected_contact["id"]
-            )
-            if room_id is None:
-                st.error("Could not open a conversation with this account.")
-            else:
-                st.session_state.deal_room_selection = room_id
-                st.rerun()
-    else:
-        st.info("No opposite-side accounts with completed profiles are available yet.")
-
     rooms = list_deal_rooms(DATABASE, user["id"])
     if st.button("Refresh conversations", key="refresh_deal_rooms"):
         rooms = list_deal_rooms(DATABASE, user["id"])
@@ -1148,12 +1073,15 @@ elif page == "Deal room":
                     with st.container(border=True):
                         st.write(
                             f"**{document_request['requester_name']}** requested "
-                            "a document. Upload the requested file here, then choose "
+                            "a document. Upload a PDF or image here, then choose "
                             "'Share document and approve' to send it in this conversation."
                         )
                         uploaded_document = st.file_uploader(
-                            "Upload requested document (PDF, TXT, or DOCX)",
-                            type=["pdf", "txt", "docx"],
+                            "Upload requested document (PDF, image, TXT, or DOCX)",
+                            type=[
+                                "pdf", "png", "jpg", "jpeg", "gif", "webp",
+                                "bmp", "tif", "tiff", "txt", "docx",
+                            ],
                             key=f"deal_room_document_{selected_room_id}_{request_id}",
                             max_upload_size=10,
                         )
@@ -1249,6 +1177,11 @@ elif page == "Deal room":
                         if shared_document is None:
                             st.error("The shared document is no longer available.")
                         else:
+                            if shared_document["content_type"].startswith("image/"):
+                                st.image(
+                                    shared_document["content"],
+                                    alt=f"Shared document: {shared_document['filename']}",
+                                )
                             st.download_button(
                                 "Download shared document",
                                 data=shared_document["content"],
@@ -1268,4 +1201,7 @@ elif page == "Deal room":
             else:
                 st.rerun()
     else:
-        st.info("Open a conversation with a registered account to start messaging.")
+        st.info(
+            "No conversations yet. Find a registered account in matching and "
+            "select Open conversation to start a private deal room."
+        )

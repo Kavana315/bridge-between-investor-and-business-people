@@ -3,6 +3,7 @@ import zipfile
 
 import main
 from fastapi.testclient import TestClient
+from PIL import Image
 from verification import validate_document_upload, verify_document_content
 
 
@@ -23,11 +24,28 @@ def test_docx_text_is_used_for_investor_verification():
     assert result["checks"]["legal_terms"]
 
 
+def test_registration_rejects_names_without_vowels(tmp_path, monkeypatch):
+    database = tmp_path / "invalid-account-name.db"
+    monkeypatch.setattr(main, "DATABASE_PATH", database)
+    main.init_database()
+
+    with TestClient(main.app) as client:
+        response = client.post("/api/register", json={
+            "name": "kjsx",
+            "email": "invalid-name@example.test",
+            "password": "test-password-123",
+            "role": "business",
+        })
+
+    assert response.status_code == 422
+    assert "at least one vowel" in str(response.json()["detail"])
+
+
 def test_document_upload_validation_rejects_unsupported_and_oversized_files():
     try:
         validate_document_upload("contract.doc", b"valid content")
     except ValueError as error:
-        assert "PDF, TXT, or DOCX" in str(error)
+        assert "PDF, TXT, DOCX" in str(error)
     else:
         raise AssertionError("Unsupported document extensions must be rejected")
 
@@ -37,6 +55,25 @@ def test_document_upload_validation_rejects_unsupported_and_oversized_files():
         assert "10 MB or smaller" in str(error)
     else:
         raise AssertionError("Oversized documents must be rejected")
+
+
+def test_image_upload_is_supported_without_claiming_ocr_verification():
+    buffer = io.BytesIO()
+    Image.new("RGB", (1, 1), color="white").save(buffer, format="PNG")
+    png_content = buffer.getvalue()
+
+    assert validate_document_upload("identity.png", png_content) == "identity.png"
+    result = verify_document_content(png_content, "identity.png", "business")
+
+    assert result["checks"]["identity_terms"] is False
+    assert "not OCR-checked" in result["notice"]
+
+    try:
+        validate_document_upload("identity.jpg", png_content)
+    except ValueError as error:
+        assert "does not match its extension" in str(error)
+    else:
+        raise AssertionError("Mismatched image extensions must be rejected")
 
 
 def test_profile_document_upload_is_retrievable_and_verifiable(tmp_path, monkeypatch):

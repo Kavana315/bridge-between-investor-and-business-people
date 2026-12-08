@@ -25,7 +25,7 @@
     .result { background:#f8fafc; border:1px solid #e7edf5; border-radius:12px; padding:16px; min-height:220px; }
     .score { font-size:38px; font-weight:900; color:var(--blue); } .muted { color:var(--muted); }
     .cards { display:grid; gap:10px; } .card { border-left:4px solid var(--cyan); background:white; padding:12px; border-radius:8px; box-shadow:0 2px 8px rgba(16,35,63,.06); }
-    .chat { grid-column:1/-1; } .deal-room-controls { display:grid; grid-template-columns:1fr 1fr auto; gap:12px; align-items:end; margin-bottom:12px; } .messages { height:230px; overflow:auto; border:1px solid #e4e7ec; border-radius:10px; padding:12px; background:#fafbfc; }
+    .chat { grid-column:1/-1; } .deal-room-controls { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; align-items:end; margin-bottom:12px; } .messages { height:230px; overflow:auto; border:1px solid #e4e7ec; border-radius:10px; padding:12px; background:#fafbfc; }
     .message { margin:7px 0; } .message b { color:var(--blue); }
     #chatForm { grid-template-columns:1fr auto; align-items:end; } #chatForm button { height:43px; } button.primary:disabled { background:#98a2b3; cursor:not-allowed; }
     .auth-screen { position:fixed; inset:0; z-index:20; background:linear-gradient(135deg,#10233f,#237da2); display:flex; align-items:center; justify-content:center; padding:20px; }
@@ -66,14 +66,11 @@
     <h2 id="profileTitle">Complete your profile</h2><p id="profileDescription" class="muted"></p>
     <button id="profileBackToAuthBtn" class="primary" type="button" style="margin-bottom:12px;background:#475467">Back to Login / Register</button>
     <form id="profileForm">
-      <label>Interested sector<select name="sector" required><option>FinTech</option><option>HealthTech</option><option>EdTech</option><option>AgriTech</option><option>SaaS</option><option>E-commerce</option><option>AI/ML</option></select></label>
+      <label>Interested sector<select name="sector" required><option>FinTech</option><option>HealthTech</option><option>EdTech</option><option>AgriTech</option><option>FoodTech</option><option>Transportation</option><option>Real Estate</option></select></label>
       <label id="fundingLabel">Amount willing to invest (USD)<input name="funding_amount" type="number" min="1" required></label>
       <label id="ideaField" style="display:none">Business idea / problem<textarea name="business_idea" minlength="3"></textarea></label>
       <label id="solutionField" style="display:none">Business solution<textarea name="business_solution" minlength="3"></textarea></label>
       <label>Team size (1-10 members)<input name="team_size" type="number" min="1" max="10" value="1" required></label>
-      <p id="profileDocumentInfo" class="muted"></p>
-      <label>Upload verification document (PDF, TXT, or DOCX)<input name="document" type="file" accept=".pdf,.txt,.docx"></label>
-      <p class="muted">Use synthetic/sample files only. Documents are stored in the local database; checks are keyword-based demos, not identity verification.</p>
       <div id="profileError" class="auth-error"></div><button class="primary" type="submit">Save profile</button>
     </form>
     <section id="businessIdeasManager" style="display:none;margin-top:20px">
@@ -84,7 +81,7 @@
         <label>Idea title<input name="title" minlength="2" maxlength="120" required></label>
         <label>Problem this idea addresses<textarea name="problem_statement" minlength="3" required></textarea></label>
         <label>Solution for this idea<textarea name="solution" minlength="3" required></textarea></label>
-        <label>Sector<select name="sector"><option>FinTech</option><option>HealthTech</option><option>EdTech</option><option>AgriTech</option><option>SaaS</option><option>E-commerce</option><option>AI/ML</option></select></label>
+        <label>Sector<select name="sector"><option>FinTech</option><option>HealthTech</option><option>EdTech</option><option>AgriTech</option><option>FoodTech</option><option>Transportation</option><option>Real Estate</option></select></label>
         <label>Funding required (USD)<input name="funding_required" type="number" min="1" value="100000" required></label>
         <div id="addBusinessIdeaError" class="auth-error"></div>
         <button class="primary" type="submit">Add another idea</button>
@@ -103,7 +100,7 @@
       <label>Problem statement<textarea name="problem_statement" required></textarea></label>
       <label>Solution<textarea name="solution" required></textarea></label>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <label>Sector<select name="sector"><option>FinTech</option><option>HealthTech</option><option>EdTech</option><option>AgriTech</option><option>SaaS</option><option>E-commerce</option><option>AI/ML</option></select></label>
+        <label>Sector<select name="sector"><option>FinTech</option><option>HealthTech</option><option>EdTech</option><option>AgriTech</option><option>FoodTech</option><option>Transportation</option><option>Real Estate</option></select></label>
         <label>Funding required (USD)<input name="funding_required" type="number" min="1" value="1500000" required></label>
       </div>
       <button class="primary" type="submit">Assess idea readiness</button>
@@ -131,11 +128,9 @@
   <section id="chat" class="panel">
     <div class="chat">
       <div class="deal-room-controls">
-        <label>Start a conversation<select id="dealContactSelect"><option value="">Loading accounts…</option></select></label>
         <label>Conversation<select id="dealRoomSelect"><option value="">No conversations yet</option></select></label>
-        <button id="openDealRoomButton" class="primary" type="button">Open conversation</button>
       </div>
-      <p id="dealRoomStatus" class="muted">Choose a registered account to start or open a private conversation.</p>
+      <p id="dealRoomStatus" class="muted">Open a conversation from one of your matching results to start a private deal room.</p>
       <div class="messages" id="messages"></div>
       <form id="chatForm"><label>Message<input name="text" placeholder="Open a conversation before sending" required disabled></label><button class="primary" type="submit" disabled>Send</button></form>
       <section id="dealRoomDocuments" class="result" style="margin-top:16px">
@@ -324,9 +319,6 @@
     document.getElementById('solutionField').style.display=investor?'none':'grid';
     document.querySelector('#ideaField textarea').required=!investor;
     document.querySelector('#solutionField textarea').required=!investor;
-    document.getElementById('profileDocumentInfo').textContent=currentProfile?.document?.filename
-      ? `Current document: ${currentProfile.document.filename}. Upload another file to replace it.`
-      : 'You can upload a verification document now or later from Edit profile.';
     renderBusinessIdeasManager();
     if(currentProfile){
       form.elements.sector.value=currentProfile.sector;
@@ -338,9 +330,7 @@
   }
   document.getElementById('profileForm').addEventListener('submit',async event=>{
     event.preventDefault();
-    const formData=new FormData(event.currentTarget);
-    const selectedFile=formData.get('document');
-    const data=Object.fromEntries(formData.entries()); delete data.document;
+    const data=Object.fromEntries(new FormData(event.currentTarget).entries());
     data.funding_amount=Number(data.funding_amount); data.team_size=Number(data.team_size||1);
     if(currentUser.role==='business'){
       const errors=[
@@ -354,14 +344,6 @@
     if(!response.ok){document.getElementById('profileError').textContent=apiErrorMessage((await response.json()).detail,'Unable to save profile');return;}
     const savedProfile=(await response.json()).profile;
     data.business_ideas=savedProfile.business_ideas||[];
-    if(selectedFile instanceof File && selectedFile.size>0){
-      const uploadForm=new FormData(); uploadForm.append('file',selectedFile);
-      const uploadResponse=await fetch('/api/profile/document',{method:'POST',headers:{Authorization:`Bearer ${token}`},body:uploadForm});
-      if(!uploadResponse.ok){document.getElementById('profileError').textContent=apiErrorMessage((await uploadResponse.json()).detail,'Profile saved, but the document upload failed.');return;}
-      data.document=(await uploadResponse.json()).document;
-    }else if(currentProfile?.document){
-      data.document=currentProfile.document;
-    }
     document.getElementById('profileScreen').style.display='none';
     currentProfile=data;
     businessIdeas=data.business_ideas||[];
@@ -606,70 +588,12 @@
   }
   async function loadDealRoomData(){
     if(!currentUser) return;
-    await loadDealContacts();
     await loadDealRooms(currentDealRoomId);
     if(dealRoomRefreshTimer) clearInterval(dealRoomRefreshTimer);
     dealRoomRefreshTimer=setInterval(async()=>{
       await loadDealRooms(currentDealRoomId,false);
       await loadDealRoomDocuments();
     },5000);
-  }
-  async function loadDealContacts(){
-    const select=document.getElementById('dealContactSelect');
-    const previousSelection=select.value;
-    const response=await fetch('/api/deal-room/contacts',{headers:{Authorization:`Bearer ${localStorage.getItem('bridge_token')}`}});
-    const data=await response.json();
-    select.replaceChildren();
-    if(!response.ok){
-      select.add(new Option('Unable to load accounts',''));
-      document.getElementById('openDealRoomButton').disabled=true;
-      document.getElementById('dealRoomStatus').textContent=apiErrorMessage(data.detail,'Unable to load deal-room accounts.');
-      setMessageComposerEnabled(false);
-      return;
-    }
-    if(!data.contacts.length){
-      select.add(new Option('No registered accounts available',''));
-    }else{
-      select.add(new Option('Choose an account',''));
-      const registeredGroup=document.createElement('optgroup');
-      registeredGroup.label='Registered accounts';
-      data.contacts.forEach(contact=>registeredGroup.append(
-        new Option(`${contact.name} · ${contact.role} · ${contact.sector}`,contact.id)
-      ));
-      select.append(registeredGroup);
-    }
-    const datasetProfiles=data.dataset_profiles||[];
-    if(datasetProfiles.length){
-      const datasetGroup=document.createElement('optgroup');
-      datasetGroup.label='Dataset profiles (reference only)';
-      datasetGroup.dataset.referenceOnly='true';
-      datasetProfiles.forEach(profile=>{
-        const option=new Option(
-          `${profile.name} · ${profile.role} · ${profile.sector} · not registered`,
-          profile.id
-        );
-        option.disabled=true;
-        datasetGroup.append(option);
-      });
-      select.append(datasetGroup);
-    }
-    if(!data.contacts.length){
-      document.getElementById('openDealRoomButton').disabled=true;
-      document.getElementById('dealRoomStatus').textContent=datasetProfiles.length
-        ?'Dataset profiles are listed for reference only. Register an investor or business account to start a two-way conversation.'
-        :'No opposite-side accounts with completed profiles are available yet.';
-      setMessageComposerEnabled(false);
-      return;
-    }
-    document.getElementById('openDealRoomButton').disabled=false;
-    if(data.contacts.some(contact=>String(contact.id)===previousSelection)){
-      select.value=previousSelection;
-    }
-    if(!currentDealRoomId&&select.value){
-      const selectedContact=data.contacts.find(contact=>String(contact.id)===select.value);
-      document.getElementById('dealRoomStatus').textContent=`Ready to message ${selectedContact.name}. Send your first message to open a conversation.`;
-    }
-    setMessageComposerEnabled(Boolean(currentDealRoomId||select.value));
   }
   async function loadDealRooms(roomToSelect,refreshDocuments=true){
     if(!currentUser) return;
@@ -688,22 +612,11 @@
       currentDealRoomId=null;
       currentDealRoomCounterpart=null;
       select.add(new Option('No conversations yet',''));
-      const selectedContact=document.getElementById('dealContactSelect').selectedOptions[0];
-      const datasetGroup=document.querySelector(
-        '#dealContactSelect optgroup[data-reference-only="true"]'
-      );
-      const hasDatasetProfiles=Boolean(datasetGroup&&datasetGroup.options.length);
-      if(document.getElementById('dealContactSelect').value){
-        document.getElementById('dealRoomStatus').textContent=`Ready to message ${selectedContact.textContent}. Send your first message to open a conversation.`;
-        document.getElementById('messages').textContent='Your first message will create a private conversation with this account.';
-      }else if(hasDatasetProfiles){
-        document.getElementById('dealRoomStatus').textContent='Dataset profiles are reference-only and cannot receive messages. Choose a registered account for a two-way conversation.';
-        document.getElementById('messages').textContent='Register an investor or business account before starting a private conversation.';
-      }else{
-        document.getElementById('dealRoomStatus').textContent='Select an account to start a conversation.';
-        document.getElementById('messages').textContent='Select an account above, then send a message or click Open conversation.';
-      }
-      setMessageComposerEnabled(Boolean(document.getElementById('dealContactSelect').value));
+      document.getElementById('dealRoomStatus').textContent=
+        'No conversations yet. Find a registered account in matching and select Open conversation to start a private deal room.';
+      document.getElementById('messages').textContent=
+        'Your selected matching account will appear here after you open its conversation.';
+      setMessageComposerEnabled(false);
       if(refreshDocuments)await loadDealRoomDocuments();
       return;
     }
@@ -730,7 +643,7 @@
   async function loadDealRoomMessages(){
     const target=document.getElementById('messages');
     if(!currentDealRoomId){
-      target.textContent='Choose or open a conversation to view messages.';
+      target.textContent='Open a conversation from one of your matching results to view messages.';
       return;
     }
     const roomId=currentDealRoomId;
@@ -814,10 +727,10 @@
 
       if(request.status==='pending'&&Number(request.owner_id)===Number(currentUser.id)){
         const uploadLabel=document.createElement('label');
-        uploadLabel.textContent='Upload requested document (PDF, TXT, or DOCX)';
+        uploadLabel.textContent='Upload requested document (PDF, image, TXT, or DOCX)';
         const upload=document.createElement('input');
         upload.type='file';
-        upload.accept='.pdf,.txt,.docx';
+        upload.accept='.pdf,.txt,.docx,.png,.jpg,.jpeg,.gif,.webp,.bmp,.tif,.tiff';
         upload.required=true;
         uploadLabel.append(upload);
         const actions=document.createElement('div');
@@ -947,10 +860,6 @@
         document.getElementById('dealRoomStatus').textContent=apiErrorMessage(data.detail,'Unable to open this conversation.');
         return false;
       }
-      const contactSelect=document.getElementById('dealContactSelect');
-      if(Array.from(contactSelect.options).some(option=>option.value===String(counterpartId))){
-        contactSelect.value=String(counterpartId);
-      }
       await loadDealRooms(data.room_id);
       return currentDealRoomId===Number(data.room_id);
     }catch(error){
@@ -959,14 +868,6 @@
       return false;
     }
   }
-  document.getElementById('openDealRoomButton').addEventListener('click',async()=>{
-    const counterpartId=Number(document.getElementById('dealContactSelect').value);
-    if(!counterpartId){
-      document.getElementById('dealRoomStatus').textContent='Choose a registered account first.';
-      return;
-    }
-    await openDealConversation(counterpartId);
-  });
   document.getElementById('requestDealRoomDocumentButton').addEventListener('click',async()=>{
     if(!currentDealRoomId)return;
     const button=document.getElementById('requestDealRoomDocumentButton');
@@ -993,17 +894,6 @@
   });
   document.getElementById('refreshDealRoomDocumentsButton').addEventListener('click',()=>{
     loadDealRoomDocuments();
-  });
-  document.getElementById('dealContactSelect').addEventListener('change',event=>{
-    const select=event.currentTarget;
-    if(!currentDealRoomId&&select.value){
-      document.getElementById('dealRoomStatus').textContent=`Ready to message ${select.selectedOptions[0].textContent}. Send your first message to open a conversation.`;
-      document.getElementById('messages').textContent='Your first message will create a private conversation with this account.';
-    }else if(!currentDealRoomId){
-      document.getElementById('dealRoomStatus').textContent='Select an account to start a conversation.';
-      document.getElementById('messages').textContent='Select an account above, then send a message or click Open conversation.';
-    }
-    setMessageComposerEnabled(Boolean(currentDealRoomId||select.value));
   });
   document.getElementById('dealRoomSelect').addEventListener('change',event=>{
     currentDealRoomId=Number(event.currentTarget.value)||null;
@@ -1125,12 +1015,9 @@
     event.preventDefault();
     const form=event.currentTarget;
     if(!currentDealRoomId){
-      const counterpartId=Number(document.getElementById('dealContactSelect').value);
-      if(!counterpartId){
-        document.getElementById('dealRoomStatus').textContent='Select an account before sending a message.';
-        return;
-      }
-      if(!await openDealConversation(counterpartId)) return;
+      document.getElementById('dealRoomStatus').textContent=
+        'Open a conversation from one of your matching results before sending a message.';
+      return;
     }
     const roomId=currentDealRoomId;
     const text=form.elements.text.value.trim();
