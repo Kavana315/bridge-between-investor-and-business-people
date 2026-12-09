@@ -193,6 +193,23 @@ init_database()
 if "user" not in st.session_state:
     st.session_state.user = None
 
+linked_profile_room_id = st.query_params.get("profile_room_id")
+linked_conversation_id = st.query_params.get("conversation_id")
+if "bridge_section" not in st.session_state and (
+    linked_profile_room_id or linked_conversation_id
+):
+    profile_room_link = bool(linked_profile_room_id)
+    linked_room_id = linked_profile_room_id or linked_conversation_id
+    try:
+        linked_room_id = int(linked_room_id)
+    except ValueError:
+        linked_room_id = None
+    if linked_room_id is not None and linked_room_id > 0:
+        st.session_state.bridge_section = "Deal room"
+        st.session_state.deal_room_selection = linked_room_id
+        if profile_room_link:
+            st.session_state.deal_room_profile_room_id = linked_room_id
+
 
 def register_user(name, email, password, role):
     error = account_name_validation_error(name.strip())
@@ -554,6 +571,8 @@ if profile is None or st.session_state.get("edit_profile", False):
     st.stop()
 
 investor = user["role"] == "investor"
+if "bridge_section" not in st.session_state:
+    st.session_state.bridge_section = "Business matching" if investor else "Dashboard"
 st.title("Bridge workspace", icon=":material/hub:")
 st.caption(
     "Discover promising businesses and build investor relationships."
@@ -590,13 +609,15 @@ with st.container(border=True):
                 f"{section_icons[section]} {section}"
             ),
             selection_mode="single",
-            default="Business matching" if investor else "Dashboard",
             required=True,
             key="bridge_section",
             label_visibility="collapsed",
             width="stretch",
             wrap=True,
         )
+
+if page != "Deal room":
+    st.session_state.pop("deal_room_profile_room_id", None)
 
 if page == "Dashboard":
     role_label = "Investor" if investor else "Business"
@@ -995,6 +1016,72 @@ elif page == "Investor matching":
                     )
 
 elif page == "Deal room":
+    rooms = list_deal_rooms(DATABASE, user["id"])
+    profile_room_id = st.session_state.get("deal_room_profile_room_id")
+    if profile_room_id is not None:
+        profile_room = next(
+            (room for room in rooms if room["room_id"] == profile_room_id),
+            None,
+        )
+        if profile_room is None:
+            st.error("This profile is unavailable for your account.")
+        else:
+            counterpart_profile = get_profile(profile_room["counterpart_id"])
+            if counterpart_profile is None:
+                st.error("The conversation partner's profile is unavailable.")
+            else:
+                role_label = profile_room["counterpart_role"].capitalize()
+                st.subheader(
+                    f"{profile_room['counterpart_name']}'s profile",
+                    anchor=False,
+                )
+                st.caption(f"{role_label} · Profile shared with your conversation partner")
+                details = st.columns(2)
+                details[0].metric("Sector", counterpart_profile["sector"])
+                funding_label = (
+                    "Funding requested"
+                    if profile_room["counterpart_role"] == "business"
+                    else "Available funding"
+                )
+                details[1].metric(
+                    funding_label,
+                    f"${float(counterpart_profile['funding_amount']):,.0f}",
+                )
+                if profile_room["counterpart_role"] == "business":
+                    business_ideas = counterpart_profile["business_ideas"]
+                    if business_ideas:
+                        st.subheader("Business ideas")
+                        for idea in business_ideas:
+                            with st.container(border=True):
+                                st.write(f"**{idea['title']}**")
+                                st.caption(
+                                    f"{idea['sector']} · Funding required: "
+                                    f"${float(idea['funding_required']):,.0f}"
+                                )
+                                st.write(f"**Problem:** {idea['problem_statement']}")
+                                st.write(f"**Solution:** {idea['solution']}")
+                    else:
+                        st.write(
+                            "**Business idea:** "
+                            f"{counterpart_profile['business_idea'] or 'Not provided.'}"
+                        )
+                        st.write(
+                            "**Business solution:** "
+                            f"{counterpart_profile['business_solution'] or 'Not provided.'}"
+                        )
+                else:
+                    st.subheader("Investment interest")
+                    st.write(
+                        counterpart_profile["investment_interest"] or "Not specified."
+                    )
+        if st.button(
+            "Back to conversation",
+            key=f"back_to_conversation_{profile_room_id}",
+        ):
+            st.session_state.pop("deal_room_profile_room_id", None)
+            st.rerun()
+        st.stop()
+
     st.subheader("Investor–business deal room")
     st.caption("Messages are shared only between the investor and business in each conversation.")
     st.caption("Conversations opened by either participant are shared with both accounts.")
@@ -1003,7 +1090,6 @@ elif page == "Deal room":
         "whether to share it. Keyword-based document scores are demo checks, not "
         "identity or document authentication."
     )
-    rooms = list_deal_rooms(DATABASE, user["id"])
     if st.button("Refresh conversations", key="refresh_deal_rooms"):
         rooms = list_deal_rooms(DATABASE, user["id"])
         if rooms:
@@ -1030,7 +1116,19 @@ elif page == "Deal room":
                 st.caption(f"{message['sender_name']} · {message['sender_role'].capitalize()}")
                 st.write(message["text"])
 
-        st.subheader("Documents for this conversation")
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.subheader(
+                "Documents for this conversation",
+                anchor=False,
+                width="content",
+            )
+            st.link_button(
+                "🔗",
+                url=f"?profile_room_id={int(selected_room_id)}",
+                type="tertiary",
+                help="Open chat partner profile in a new tab",
+                key=f"open_conversation_profile_{selected_room_id}",
+            )
         st.caption(
             "Either participant can request a document. If someone requests one "
             "from you, open this same conversation and upload it below. Only the "
